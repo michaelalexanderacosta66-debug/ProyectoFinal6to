@@ -1,0 +1,6 @@
+{
+  "mode": "simulation",
+  "serial_port": "COM3",
+  "serial_baud": 115200,
+  "sensor_mount_height_cm": 220.0
+}
