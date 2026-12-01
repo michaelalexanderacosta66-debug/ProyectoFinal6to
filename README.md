@@ -6,9 +6,10 @@ Prototipo local de escritorio para orientación preventiva de bienestar estudian
 
 ## Probar sin instalar
 
-**[Abrir la demostración interactiva](https://michaelalexanderacosta66-debug.github.io/ProyectoFinal6to/)** — este enlace quedará activo cuando se habilite GitHub Pages y se publique este cambio.
+**[Abrir la demostración interactiva](https://michaelalexanderacosta66-debug.github.io/ProyectoFinal6to/prototype/)** — este enlace quedará activo cuando se habilite GitHub Pages y se publique este cambio.
 
 La demo no guarda ni envía datos. Usa valores ficticios y sirve solo para presentar el recorrido; la versión del kiosco sigue siendo la aplicación Python/PySide6.
+El logo SVG provisional se comparte entre la aplicación de escritorio y la vista previa web.
 
 Para habilitar el enlace, configura una sola vez **Settings → Pages → Build and deployment → Source: GitHub Actions**. Después de subir los cambios a `main`, el workflow publica la demo automáticamente. Mientras tanto, puedes abrir `prototype/index.html` directamente en un navegador; no requiere servidor, Python ni dependencias.
 
@@ -89,17 +90,17 @@ flowchart LR
     Serial --> Controller[Arduino o ESP32]
 ```
 
-| Ruta | Responsabilidad |
-|---|---|
-| `app/` | Inicio y experiencia de escritorio |
-| `app/ui/` | Pantallas, estilos y medición asíncrona |
-| `core/` | Modelos, cálculo de IMC, puntuación y recomendaciones |
-| `hardware/` | Interfaces, sensores simulados y protocolo serial |
-| `config/` | Parámetros de ejecución |
-| `db/` | Persistencia local SQLite |
-| `firmware/` | Punto de partida para el microcontrolador |
-| `tests/` | Pruebas automáticas sin hardware |
-| `docs/` | Guía y capturas del prototipo |
+| Ruta        | Responsabilidad                                       |
+| ----------- | ----------------------------------------------------- |
+| `app/`      | Inicio y experiencia de escritorio                    |
+| `app/ui/`   | Pantallas, estilos y medición asíncrona               |
+| `core/`     | Modelos, cálculo de IMC, puntuación y recomendaciones |
+| `hardware/` | Interfaces, sensores simulados y protocolo serial     |
+| `config/`   | Parámetros de ejecución                               |
+| `db/`       | Persistencia local SQLite                             |
+| `firmware/` | Punto de partida para el microcontrolador             |
+| `tests/`    | Pruebas automáticas sin hardware                      |
+| `docs/`     | Guía y capturas del prototipo                         |
 
 ## Pruebas
 

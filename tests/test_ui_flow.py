@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QBoxLayout, QFormLayout
 
 from config.settings import Settings
 from db.database import EvaluationDatabase
@@ -47,4 +47,42 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
     assert "IMC:" in window.result_summary.text()
     assert database.count_for("DEMO-ESTUDIANTE-01") == 1
 
+    window.close()
+
+
+def test_window_layout_adapts_to_small_and_large_sizes(qt_app, tmp_path):
+    database = EvaluationDatabase(tmp_path / "evaluations.db")
+    window = MainWindow(Settings(), database)
+    window.resize(360, 480)
+    window.show()
+    qt_app.processEvents()
+
+    assert window.metrics_layout.direction() == QBoxLayout.Direction.TopToBottom
+    assert (
+        window.identification_form.rowWrapPolicy()
+        == QFormLayout.RowWrapPolicy.WrapAllRows
+    )
+    assert all(
+        area.horizontalScrollBarPolicy()
+        == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        for area in window.page_scroll_areas
+    )
+    assert all(logo.renderer().isValid() for logo in window.logo_widgets)
+    assert window.width() == 360
+    assert "font-size: 56px" in window.hero_title.styleSheet()
+    for index, area in enumerate(window.page_scroll_areas, start=1):
+        window.pages.setCurrentIndex(index)
+        qt_app.processEvents()
+        page = area.widget().layout().itemAt(1).widget()
+        assert page.width() <= area.viewport().width()
+
+    window.resize(1280, 800)
+    qt_app.processEvents()
+
+    assert window.metrics_layout.direction() == QBoxLayout.Direction.LeftToRight
+    assert (
+        window.identification_form.rowWrapPolicy()
+        == QFormLayout.RowWrapPolicy.DontWrapRows
+    )
+    assert "font-size: 153px" in window.hero_title.styleSheet()
     window.close()

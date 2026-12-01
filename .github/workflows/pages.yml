@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "prototype/**"
+      - "app/ui/logo.svg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -26,10 +27,15 @@ jobs:
     steps:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+      - name: Assemble Pages site
+        run: |
+          mkdir -p site/prototype site/app/ui
+          cp -R prototype/. site/prototype/
+          cp app/ui/logo.svg site/app/ui/logo.svg
       - name: Upload prototype
         uses: actions/upload-pages-artifact@v3
         with:
-          path: prototype
+          path: site
       - name: Publish prototype
         id: deployment
         uses: actions/deploy-pages@v4

@@ -3,7 +3,10 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, QThreadPool
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -13,6 +16,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QScrollArea,
     QStackedWidget,
     QVBoxLayout,
@@ -46,10 +50,14 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.settings = settings or Settings.load()
-        project_root = Path(__file__).resolve().parents[2]
+        self.project_root = Path(__file__).resolve().parents[2]
         self.database = database or EvaluationDatabase(
-            project_root / "data" / "kiosko.db"
+            self.project_root / "data" / "kiosko.db"
         )
+        self.logo_widgets: list[QSvgWidget] = []
+        self.page_layouts: list[QVBoxLayout] = []
+        self.page_headings: list[QLabel] = []
+        self.page_scroll_areas: list[QScrollArea] = []
         self.measurements: Measurements | None = None
         self.student: Student | None = None
         self.measurement_task: MeasurementTask | None = None
@@ -71,10 +79,16 @@ class MainWindow(QMainWindow):
             self.identifier_reader = SimulatedIdentifierReader()
 
         self.setWindowTitle("Kiosco de Bienestar")
+        self.setMinimumSize(320, 480)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self._apply_theme()
         self._build_pages()
+        self._apply_responsive_layout()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._apply_responsive_layout()
 
     def _apply_theme(self) -> None:
         theme = Path(__file__).with_name("theme.qss")
@@ -93,6 +107,8 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(72, 56, 72, 56)
         layout.setSpacing(22)
+        self.hero_layout = layout
+        layout.addWidget(self._logo_widget())
 
         mode_label = (
             "MODO SIMULACIÓN"
@@ -107,6 +123,7 @@ class MainWindow(QMainWindow):
         title = QLabel("Bienestar")
         title.setObjectName("heroTitle")
         title.setWordWrap(True)
+        self.hero_title = title
         layout.addWidget(title)
         intro = QLabel(
             "Conoce tus mediciones y hábitos. Recibe orientación general, "
@@ -137,6 +154,7 @@ class MainWindow(QMainWindow):
 
         form = QFormLayout()
         form.setSpacing(16)
+        self.identification_form = form
         self.identifier_input = QLineEdit()
         self.identifier_input.setPlaceholderText("Código o carnet")
         if self.identifier_reader is not None:
@@ -177,6 +195,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel(measurement_help))
 
         metrics = QHBoxLayout()
+        self.metrics_layout = metrics
         self.weight_label = self._metric_label("Peso", "-- kg")
         self.height_label = self._metric_label("Estatura", "-- cm")
         metrics.addWidget(self.weight_label)
@@ -199,13 +218,7 @@ class MainWindow(QMainWindow):
 
     def _build_questionnaire_page(self) -> QWidget:
         page, layout = self._new_page("Hábitos")
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        questions = QWidget()
-        question_layout = QVBoxLayout(questions)
-        question_layout.setContentsMargins(0, 0, 0, 0)
-        question_layout.setSpacing(16)
+        self.question_boxes: list[QCheckBox] = []
 
         self.family_history = QCheckBox(
             "Tengo antecedentes familiares de diabetes"
@@ -233,7 +246,8 @@ class MainWindow(QMainWindow):
             self.sugary_drinks,
             self.adequate_sleep,
         ):
-            question_layout.addWidget(question)
+            self.question_boxes.append(question)
+            layout.addWidget(question)
 
         notice = QLabel(
             "Cuestionario educativo y orientativo. No es un instrumento "
@@ -241,9 +255,7 @@ class MainWindow(QMainWindow):
         )
         notice.setWordWrap(True)
         notice.setObjectName("muted")
-        question_layout.addWidget(notice)
-        scroll.setWidget(questions)
-        layout.addWidget(scroll)
+        layout.addWidget(notice)
 
         self.questionnaire_error = self._status_label()
         layout.addWidget(self.questionnaire_error)
@@ -257,57 +269,137 @@ class MainWindow(QMainWindow):
 
     def _build_results_page(self) -> QWidget:
         page, layout = self._new_page("Tu orientación")
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(14)
-
         self.result_summary = QLabel()
         self.result_summary.setWordWrap(True)
-        content_layout.addWidget(self.result_summary)
-        content_layout.addWidget(QLabel("Sugerencias para tu día a día"))
+        layout.addWidget(self.result_summary)
+        layout.addWidget(QLabel("Sugerencias para tu día a día"))
         self.result_recommendations = QLabel()
         self.result_recommendations.setWordWrap(True)
-        content_layout.addWidget(self.result_recommendations)
+        layout.addWidget(self.result_recommendations)
         notice = QLabel(
             "Esta orientación no es un diagnóstico y no sustituye "
             "una consulta con un profesional de salud."
         )
         notice.setObjectName("muted")
         notice.setWordWrap(True)
-        content_layout.addWidget(notice)
-        scroll.setWidget(content)
-        layout.addWidget(scroll)
+        layout.addWidget(notice)
 
+        layout.addStretch()
         layout.addWidget(self._button("Hacer otra evaluación", self._reset_flow))
         return page
 
     def _new_page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         container = QWidget()
+        container.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
         outer_layout = QHBoxLayout(container)
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.addStretch()
 
         page = QWidget()
         page.setMaximumWidth(1078)
-        outer_layout.addWidget(page)
+        page.setMinimumWidth(0)
+        page.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
+        outer_layout.addWidget(page, 1)
         outer_layout.addStretch()
 
         layout = QVBoxLayout(page)
         layout.setContentsMargins(64, 48, 64, 48)
         layout.setSpacing(20)
+        self.page_layouts.append(layout)
 
+        layout.addWidget(self._logo_widget())
         eyebrow = QLabel("KIOSCO DE BIENESTAR")
         eyebrow.setObjectName("eyebrow")
         layout.addWidget(eyebrow)
         heading = QLabel(title)
         heading.setObjectName("pageTitle")
         heading.setWordWrap(True)
+        self.page_headings.append(heading)
         layout.addWidget(heading)
-        return container, layout
+        scroll.setWidget(container)
+        self.page_scroll_areas.append(scroll)
+        return scroll, layout
+
+    def _logo_widget(self) -> QSvgWidget:
+        logo = QSvgWidget(str(Path(__file__).with_name("logo.svg")))
+        logo.setFixedSize(240, 35)
+        logo.setAccessibleName("Kiosco de Bienestar")
+        logo.setAccessibleDescription("Identidad provisional del prototipo")
+        self.logo_widgets.append(logo)
+        return logo
+
+    def _apply_responsive_layout(self) -> None:
+        if not hasattr(self, "hero_layout"):
+            return
+
+        width = self.width()
+        height = self.height()
+        compact = width < 720
+        horizontal_margin = min(64, max(16, int(width * 0.05)))
+        vertical_margin = 20 if height < 560 else (28 if compact else 48)
+
+        for layout in self.page_layouts:
+            layout.setContentsMargins(
+                horizontal_margin,
+                vertical_margin,
+                horizontal_margin,
+                vertical_margin,
+            )
+        self.hero_layout.setContentsMargins(
+            min(72, max(20, int(width * 0.05))),
+            min(56, max(24, int(height * 0.07))),
+            min(72, max(20, int(width * 0.05))),
+            min(56, max(24, int(height * 0.07))),
+        )
+        hero_size = max(56, min(225, int(width * 0.12)))
+        self.hero_title.setStyleSheet(
+            f"color: #ffffff; font-size: {hero_size}px; font-weight: 400;"
+        )
+        heading_size = max(32, min(54, int(width * 0.055)))
+        for heading in self.page_headings:
+            heading.setStyleSheet(
+                f"font-size: {heading_size}px; font-weight: 300;"
+            )
+        logo_width = min(240, max(160, width - 2 * horizontal_margin - 16))
+        for logo in self.logo_widgets:
+            logo.setFixedSize(logo_width, max(23, round(logo_width * 48 / 328)))
+
+        self.identification_form.setRowWrapPolicy(
+            QFormLayout.RowWrapPolicy.WrapAllRows
+            if compact
+            else QFormLayout.RowWrapPolicy.DontWrapRows
+        )
+        self.metrics_layout.setDirection(
+            QBoxLayout.Direction.TopToBottom
+            if width < 560
+            else QBoxLayout.Direction.LeftToRight
+        )
+        metric_font_size = 14 if width < 520 else 20
+        metric_padding = 12 if width < 520 else 18
+        metric_height = 88 if width < 520 else 110
+        for metric in (self.weight_label, self.height_label):
+            metric.setMinimumHeight(metric_height)
+            metric.setStyleSheet(
+                "border: 1px solid #000000; "
+                f"padding: {metric_padding}px; "
+                f"font-size: {metric_font_size}px;"
+            )
+        question_font_size = 13 if width < 520 else 16
+        for question in self.question_boxes:
+            question.setStyleSheet(f"font-size: {question_font_size}px;")
 
     def _button(self, text: str, action, style: str = "pillLight") -> QPushButton:
         button = QPushButton(text)
@@ -326,11 +418,9 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _metric_label(title: str, value: str) -> QLabel:
         label = QLabel(f"{title}\n{value}")
+        label.setObjectName("metric")
         label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         label.setMinimumHeight(110)
-        label.setStyleSheet(
-            "border: 1px solid #000; padding: 18px; font-size: 20px;"
-        )
         return label
 
     def _continue_to_measurements(self) -> None:

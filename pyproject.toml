@@ -23,7 +23,7 @@ kiosco-bienestar = "app.main:run"
 include = ["app*", "core*", "db*", "hardware*", "config*"]
 
 [tool.setuptools.package-data]
-"app.ui" = ["theme.qss"]
+"app.ui" = ["theme.qss", "logo.svg"]
 "config" = ["settings.json"]
 
 [tool.pytest.ini_options]
