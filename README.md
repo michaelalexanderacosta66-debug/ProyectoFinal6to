@@ -4,23 +4,15 @@ Prototipo local de escritorio para orientación preventiva de bienestar estudian
 
 > **Importante:** este prototipo es educativo. No diagnostica, no sustituye atención profesional y no clasifica el IMC de menores con criterios adultos.
 
-## Vista previa
+## Probar sin instalar
 
-Estas capturas muestran la aplicación de escritorio ejecutándose en modo de simulación. En GitHub se pueden abrir a tamaño completo:
+**[Abrir la demostración interactiva](https://michaelalexanderacosta66-debug.github.io/ProyectoFinal6to/)** — este enlace quedará activo cuando se habilite GitHub Pages y se publique este cambio.
 
-| Inicio | Identificación |
-|---|---|
-| ![Pantalla de inicio del kiosco](docs/preview/inicio.png) | ![Pantalla de identificación](docs/preview/identificacion.png) |
+La demo no guarda ni envía datos. Usa valores ficticios y sirve solo para presentar el recorrido; la versión del kiosco sigue siendo la aplicación Python/PySide6.
 
-| Mediciones | Cuestionario |
-|---|---|
-| ![Pantalla de mediciones simuladas](docs/preview/mediciones.png) | ![Cuestionario preventivo orientativo](docs/preview/cuestionario.png) |
+Para habilitar el enlace, configura una sola vez **Settings → Pages → Build and deployment → Source: GitHub Actions**. Después de subir los cambios a `main`, el workflow publica la demo automáticamente. Mientras tanto, puedes abrir `prototype/index.html` directamente en un navegador; no requiere servidor, Python ni dependencias.
 
-| Resultados |
-|---|
-| ![Pantalla de resultados y recomendaciones](docs/preview/resultados.png) |
-
-Las mediciones de demostración son aleatorias y ficticias; no representan resultados reales. Para recorrer el prototipo en tu computadora, sigue [Instalación y ejecución](#instalación-y-ejecución).
+La tipografía Roobert no se incluye en el repositorio; la aplicación de escritorio usa la tipografía del sistema y la vista previa web recurre a Inter/sans-serif como sustitutos.
 
 ## Qué hace
 

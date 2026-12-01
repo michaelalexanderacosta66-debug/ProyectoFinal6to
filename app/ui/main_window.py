@@ -94,7 +94,12 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(72, 56, 72, 56)
         layout.setSpacing(22)
 
-        eyebrow = QLabel("ORIENTACIÓN PREVENTIVA · MODO SIMULACIÓN")
+        mode_label = (
+            "MODO SIMULACIÓN"
+            if self.settings.mode == "simulation"
+            else "MODO HARDWARE"
+        )
+        eyebrow = QLabel(f"ORIENTACIÓN PREVENTIVA · {mode_label}")
         eyebrow.setStyleSheet("color: white;")
         layout.addWidget(eyebrow)
         layout.addStretch()
@@ -113,20 +118,22 @@ class MainWindow(QMainWindow):
         layout.addWidget(intro)
         layout.addStretch()
 
-        layout.addWidget(
-            self._button(
-                "Iniciar evaluación",
-                lambda: self.pages.setCurrentIndex(1),
-                "pillDark",
-            )
+        self.start_button = self._button(
+            "Iniciar evaluación",
+            lambda: self.pages.setCurrentIndex(1),
+            "pillDark",
         )
+        layout.addWidget(self.start_button)
         return page
 
     def _build_identification_page(self) -> QWidget:
         page, layout = self._new_page("Identificación")
-        layout.addWidget(
-            QLabel("Usaremos un código de prueba en simulación. No necesitas un QR.")
+        helper_text = (
+            "Usaremos un código de prueba en simulación. No necesitas un QR."
+            if self.identifier_reader is not None
+            else "Ingresa el código manualmente; el lector QR físico aún no está integrado."
         )
+        layout.addWidget(QLabel(helper_text))
 
         form = QFormLayout()
         form.setSpacing(16)
@@ -152,17 +159,22 @@ class MainWindow(QMainWindow):
         self.identification_error = self._status_label()
         layout.addWidget(self.identification_error)
         layout.addStretch()
-        layout.addWidget(self._button("Continuar", self._continue_to_measurements))
+        self.identification_continue = self._button(
+            "Continuar",
+            self._continue_to_measurements,
+        )
+        layout.addWidget(self.identification_continue)
         return page
 
     def _build_measurement_page(self) -> QWidget:
         page, layout = self._new_page("Mediciones")
-        layout.addWidget(
-            QLabel(
-                "En simulación se generan valores de demostración. "
-                "No son mediciones reales."
-            )
+        measurement_help = (
+            "En simulación se generan valores de demostración. "
+            "No son mediciones reales."
+            if self.settings.mode == "simulation"
+            else "Las lecturas se solicitarán al controlador serial conectado."
         )
+        layout.addWidget(QLabel(measurement_help))
 
         metrics = QHBoxLayout()
         self.weight_label = self._metric_label("Peso", "-- kg")
@@ -236,7 +248,11 @@ class MainWindow(QMainWindow):
         self.questionnaire_error = self._status_label()
         layout.addWidget(self.questionnaire_error)
         layout.addStretch()
-        layout.addWidget(self._button("Ver resultados", self._show_results))
+        self.show_results_button = self._button(
+            "Ver resultados",
+            self._show_results,
+        )
+        layout.addWidget(self.show_results_button)
         return page
 
     def _build_results_page(self) -> QWidget:
@@ -270,7 +286,16 @@ class MainWindow(QMainWindow):
         return page
 
     def _new_page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        container = QWidget()
+        outer_layout = QHBoxLayout(container)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.addStretch()
+
         page = QWidget()
+        page.setMaximumWidth(1078)
+        outer_layout.addWidget(page)
+        outer_layout.addStretch()
+
         layout = QVBoxLayout(page)
         layout.setContentsMargins(64, 48, 64, 48)
         layout.setSpacing(20)
@@ -282,7 +307,7 @@ class MainWindow(QMainWindow):
         heading.setObjectName("pageTitle")
         heading.setWordWrap(True)
         layout.addWidget(heading)
-        return page, layout
+        return container, layout
 
     def _button(self, text: str, action, style: str = "pillLight") -> QPushButton:
         button = QPushButton(text)
@@ -408,6 +433,7 @@ class MainWindow(QMainWindow):
         self.result_recommendations.setText(
             "\n".join(f"•  {item}" for item in evaluation.recommendations)
         )
+        self.questionnaire_error.clear()
         self.pages.setCurrentIndex(4)
 
     def _reset_flow(self) -> None:
@@ -418,4 +444,13 @@ class MainWindow(QMainWindow):
         self.measure_continue.setEnabled(False)
         self.measurement_status.clear()
         self.questionnaire_error.clear()
+        self.family_history.setChecked(False)
+        self.physical_activity.setChecked(True)
+        self.balanced_diet.setChecked(True)
+        self.sugary_drinks.setChecked(False)
+        self.adequate_sleep.setChecked(True)
+        if self.identifier_reader is not None:
+            self.identifier_input.setText(self.identifier_reader.read_identifier())
+        self.result_summary.clear()
+        self.result_recommendations.clear()
         self.pages.setCurrentIndex(0)

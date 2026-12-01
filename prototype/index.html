@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="Vista previa interactiva del kiosco de bienestar estudiantil."
+    >
+    <title>Kiosco de Bienestar — Vista previa</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="prototype.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a
+          class="wordmark"
+          href="#inicio"
+          data-go="inicio"
+          aria-label="Kiosco de Bienestar, inicio"
+        >
+          Kiosco de Bienestar
+        </a>
+        <span class="preview-label">VISTA PREVIA INTERACTIVA</span>
+      </header>
+
+      <section id="inicio" class="screen hero" aria-labelledby="welcome-title">
+        <p class="eyebrow">ORIENTACIÓN PREVENTIVA · DEMOSTRACIÓN</p>
+        <div class="hero-copy">
+          <h1 id="welcome-title">Bienestar</h1>
+          <p>
+            Una pausa para conocer tus hábitos y recibir orientación general
+            pensada para estudiantes.
+          </p>
+        </div>
+        <div class="hero-footer">
+          <p>Recorrido ilustrativo · Sin cuenta · Sin instalación</p>
+          <button class="pill pill-light-on-dark" data-go="identificacion">
+            Iniciar evaluación
+          </button>
+        </div>
+      </section>
+
+      <section
+        id="identificacion"
+        class="screen"
+        aria-labelledby="identification-title"
+        hidden
+      >
+        <p class="eyebrow">PASO 01 · IDENTIFICACIÓN</p>
+        <h2 id="identification-title">Comencemos</h2>
+        <p class="lede">
+          Para esta demostración usa los datos ficticios que ya aparecen aquí.
+        </p>
+        <form id="identification-form">
+          <label for="student-code">Código de estudiante</label>
+          <input id="student-code" name="student-code" value="DEMO-ESTUDIANTE-01" required>
+
+          <label for="birth-date">Fecha de nacimiento</label>
+          <input id="birth-date" name="birth-date" type="date" required>
+
+          <label for="student-sex">Sexo para referencia de crecimiento</label>
+          <select id="student-sex" name="student-sex">
+            <option value="female">Mujer</option>
+            <option value="male">Hombre</option>
+            <option value="unspecified">Prefiero no responder</option>
+          </select>
+
+          <p class="form-error" id="identification-error" role="status"></p>
+          <div class="actions">
+            <button class="text-button" type="button" data-go="inicio">Volver</button>
+            <button class="pill pill-light" type="submit">Continuar</button>
+          </div>
+        </form>
+      </section>
+
+      <section
+        id="mediciones"
+        class="screen"
+        aria-labelledby="measurements-title"
+        hidden
+      >
+        <p class="eyebrow">PASO 02 · MEDICIONES</p>
+        <h2 id="measurements-title">Mediciones</h2>
+        <p class="lede">
+          Simula una lectura para continuar. Estos valores no provienen de sensores.
+        </p>
+        <div class="metrics" aria-live="polite">
+          <article class="metric">
+            <p>Peso</p>
+            <strong id="weight-value">—</strong>
+          </article>
+          <article class="metric">
+            <p>Estatura</p>
+            <strong id="height-value">—</strong>
+          </article>
+        </div>
+        <p class="form-error" id="measurement-status" role="status"></p>
+        <div class="actions">
+          <button class="text-button" type="button" data-go="identificacion">Volver</button>
+          <div class="button-pair">
+            <button class="pill pill-light" id="measure-button" type="button">
+              Simular mediciones
+            </button>
+            <button
+              class="pill pill-light"
+              id="measure-continue"
+              type="button"
+              data-go="cuestionario"
+              disabled
+            >
+              Continuar
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="cuestionario"
+        class="screen"
+        aria-labelledby="questionnaire-title"
+        hidden
+      >
+        <p class="eyebrow">PASO 03 · HÁBITOS</p>
+        <h2 id="questionnaire-title">Unas preguntas</h2>
+        <p class="lede">Selecciona las opciones que reflejen tus hábitos.</p>
+        <form id="questionnaire-form">
+          <label class="check-row">
+            <input id="family-history" type="checkbox">
+            <span>Tengo antecedentes familiares de diabetes</span>
+          </label>
+          <label class="check-row">
+            <input id="physical-activity" type="checkbox" checked>
+            <span>Realizo actividad física con regularidad</span>
+          </label>
+          <label class="check-row">
+            <input id="balanced-diet" type="checkbox" checked>
+            <span>Mi alimentación suele ser variada</span>
+          </label>
+          <label class="check-row">
+            <input id="sugary-drinks" type="checkbox">
+            <span>Consumo bebidas azucaradas con frecuencia</span>
+          </label>
+          <label class="check-row">
+            <input id="adequate-sleep" type="checkbox" checked>
+            <span>Duermo y descanso de forma adecuada</span>
+          </label>
+          <p class="disclaimer">
+            Escala educativa propia; no es una herramienta validada ni diagnóstica.
+          </p>
+          <div class="actions">
+            <button class="text-button" type="button" data-go="mediciones">Volver</button>
+            <button class="pill pill-light" type="submit">Ver orientación</button>
+          </div>
+        </form>
+      </section>
+
+      <section
+        id="resultados"
+        class="screen"
+        aria-labelledby="results-title"
+        hidden
+      >
+        <p class="eyebrow">PASO 04 · RESULTADOS</p>
+        <h2 id="results-title">Tu orientación</h2>
+        <p id="result-summary" class="result-summary"></p>
+        <h3>Sugerencias para tu día a día</h3>
+        <ul id="recommendations" class="recommendations"></ul>
+        <p class="disclaimer">
+          Esta orientación no es un diagnóstico ni sustituye una consulta con
+          un profesional de salud. Para menores, no se muestran categorías de
+          IMC para adultos.
+        </p>
+        <div class="actions">
+          <button class="text-button" type="button" data-go="cuestionario">Volver</button>
+          <button class="pill pill-light" id="restart-button" type="button">
+            Reiniciar demostración
+          </button>
+        </div>
+      </section>
+
+      <footer class="privacy-note">
+        Demostración visual con datos ficticios. La información se mantiene en esta
+        pestaña y no se envía ni guarda en ningún servidor.
+      </footer>
+    </main>
+    <div id="step-announcement" class="visually-hidden" aria-live="polite"></div>
+  </body>
+</html>

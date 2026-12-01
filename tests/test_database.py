@@ -19,3 +19,5 @@ def test_save_and_count(tmp_path):
     )
     database.save(evaluation)
     assert database.count_for("TEST-001") == 1
+    database.path.unlink()
+    assert not database.path.exists()
