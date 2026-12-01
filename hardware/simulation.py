@@ -15,4 +15,4 @@ class SimulatedHeightSensor(HeightSensor):
 
 class SimulatedIdentifierReader(IdentifierReader):
     def read_identifier(self) -> str:
-        return "EST-2026-001"
+        return "DEMO-ESTUDIANTE-01"

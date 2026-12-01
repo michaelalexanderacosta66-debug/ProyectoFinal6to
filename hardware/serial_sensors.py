@@ -1,5 +1,3 @@
-import time
-
 try:
     import serial
 except ImportError:
@@ -23,22 +21,27 @@ class SerialSensor:
     def open(self) -> None:
         if serial is None:
             raise SerialSensorError("PySerial no está instalado.")
+        if self.connection is not None and self.connection.is_open:
+            return
         try:
             self.connection = serial.Serial(
                 self.port, self.baud, timeout=self.timeout
             )
-            time.sleep(1.5)
         except serial.SerialException as exc:
             raise SerialSensorError(
                 f"No se pudo abrir el puerto serial {self.port}: {exc}"
             ) from exc
 
     def request(self, sensor_type: str) -> float:
-        if self.connection is None:
-            raise SerialSensorError("El controlador serial no está conectado.")
+        self.open()
         request = ProtocolMessage(type=f"MEASURE_{sensor_type.upper()}").encode()
-        self.connection.write((request + "\n").encode("utf-8"))
-        line = self.connection.readline().decode("utf-8").strip()
+        try:
+            self.connection.write((request + "\n").encode("utf-8"))
+            line = self.connection.readline().decode("utf-8").strip()
+        except (serial.SerialException, UnicodeDecodeError) as exc:
+            raise SerialSensorError(
+                f"Falló la comunicación serial: {exc}"
+            ) from exc
         if not line:
             raise SerialSensorError("El controlador no respondió antes del timeout.")
         response = ProtocolMessage.decode(line)
@@ -68,8 +71,13 @@ class SerialWeightSensor(WeightSensor):
 
 
 class SerialHeightSensor(HeightSensor):
-    def __init__(self, sensor: SerialSensor):
+    def __init__(self, sensor: SerialSensor, mount_height_cm: float):
         self.sensor = sensor
+        self.mount_height_cm = mount_height_cm
 
     def measure(self) -> float:
-        return self.sensor.request("HEIGHT")
+        distance_cm = self.sensor.request("DISTANCE")
+        return self.mount_height_cm - distance_cm
+
+    def close(self) -> None:
+        self.sensor.close()

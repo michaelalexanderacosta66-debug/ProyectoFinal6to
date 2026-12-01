@@ -4,11 +4,16 @@
 }
 
 QWidget {
-    background: #ffffff;
+    background: transparent;
     color: #000000;
 }
 
-.hero {
+QMainWindow,
+QStackedWidget {
+    background: #ffffff;
+}
+
+QWidget#heroPage {
     background: qlineargradient(
         x1:0, y1:0, x2:1, y2:1,
         stop:0 #a0e0ab,
@@ -28,34 +33,43 @@ QLabel#pageTitle {
     font-weight: 300;
 }
 
+QLabel#eyebrow {
+    font-size: 12px;
+    color: #6d6d6d;
+}
+
 QLabel#muted {
     color: #6d6d6d;
 }
 
 QLineEdit, QDateEdit, QComboBox {
+    background: #ffffff;
     min-height: 58px;
     border: 1px solid #000000;
     border-radius: 0px;
     padding: 8px 14px;
+    selection-background-color: #181818;
 }
 
-QPushButton.pillDark {
+QPushButton#pillDark {
     color: #ffffff;
     background: transparent;
     border: 1px solid rgba(255,255,255,0.3);
     border-radius: 75px;
     padding: 11px 33px;
+    background: transparent;
 }
 
-QPushButton.pillLight {
+QPushButton#pillLight {
     color: #000000;
     background: transparent;
     border: 1px solid #000000;
     border-radius: 75px;
     padding: 11px 33px;
+    background: transparent;
 }
 
-QPushButton.pillNeutral {
+QPushButton#pillNeutral {
     color: #ffffff;
     background: rgba(55,55,55,0.78);
     border: 1px solid #ffffff;
@@ -63,11 +77,26 @@ QPushButton.pillNeutral {
     padding: 11px 33px;
 }
 
+QPushButton#pillDark:hover,
+QPushButton#pillLight:hover {
+    letter-spacing: 1px;
+}
+
 QPushButton:disabled {
     color: #9a9a9a;
     border-color: #9a9a9a;
+    background: transparent;
 }
 
 QCheckBox {
     spacing: 12px;
+}
+
+QScrollArea,
+QScrollArea QWidget {
+    background: transparent;
+}
+
+QLabel#statusError {
+    color: #6d6d6d;
 }

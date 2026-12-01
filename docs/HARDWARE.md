@@ -8,7 +8,7 @@ Este documento describe la integración prevista. Ningún componente físico se 
 |---|---|---|
 | Celdas de carga | No adquiridas/probadas | Contrato de peso y protocolo serial |
 | HX711 | No adquirido/probado | Pendiente firmware y calibración |
-| HC-SR04 | No adquirido/probado | Contrato de estatura y cálculo conceptual |
+| HC-SR04 | No adquirido/probado | Contrato serial y conversión a estatura |
 | Arduino/ESP32 | No adquirido/probado | Firmware inicial y protocolo JSON |
 | Pantalla táctil | No definida | Interfaz PySide6 adaptable |
 | Lector QR | No adquirido | Contrato `IdentifierReader` y entrada simulada |
@@ -46,16 +46,19 @@ No se garantiza precisión sin pruebas. El montaje superior debe evitar movimien
 
 El controlador central centralizará respuestas de sensores y comunicará con Python por USB serie.
 
-| Solicitud | Respuesta |
+| Solicitud de Python | Respuesta del controlador |
 |---|---|
 | `{"type":"MEASURE_WEIGHT"}` | `{"type":"WEIGHT_RESULT","value":72.4}` |
-| `{"type":"MEASURE_HEIGHT"}` | `{"type":"HEIGHT_RESULT","value":171.2}` |
+| `{"type":"MEASURE_DISTANCE"}` | `{"type":"DISTANCE_RESULT","value":47.5}` |
 | Comando desconocido o falla | `{"type":"ERROR","error":"descripcion"}` |
 
 - Velocidad inicial: 115200 baudios.
 - Línea terminada por `\n`.
 - Timeout actual: 2 segundos.
 - JSON sin datos sensibles.
+- El peso se responde en kg y la distancia ultrasónica en cm.
+- Python calcula la estatura como `sensor_mount_height_cm - distancia`.
+- Las solicitudes seriales se realizan en segundo plano para mantener la interfaz disponible.
 
 ### Lector QR
 
@@ -74,7 +77,7 @@ La calibración debe mantenerse en configuración o almacenamiento externo, no d
 
 ## Configuración sin hardware
 
-Mantén `"mode": "simulation"` en `config/settings.json`. No se abrirá un puerto físico.
+Mantén `"mode": "simulation"` en `config/settings.json`. No se abrirá un puerto físico y las lecturas se marcarán como simuladas.
 
 Para hardware:
 
@@ -87,4 +90,4 @@ Para hardware:
 }
 ```
 
-En Linux el puerto puede ser, por ejemplo, `/dev/ttyUSB0` o `/dev/ttyACM0`. No te conectes a un dispositivo real hasta verificar el puerto y las especificaciones eléctricas.
+En Linux el puerto puede ser, por ejemplo, `/dev/ttyUSB0` o `/dev/ttyACM0`. No te conectes a un dispositivo real hasta verificar el puerto y las especificaciones eléctricas. En modo hardware los fallos de conexión se muestran; no se sustituyen silenciosamente por valores simulados.

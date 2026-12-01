@@ -45,6 +45,8 @@ def interpret_bmi_for_age(
     age = age_in_years(birth_date, on_date)
     if age >= 18:
         return interpret_adult_bmi(bmi)
+    if sex not in ("female", "male", "unspecified"):
+        raise ValueError("El sexo seleccionado no es válido.")
     return (
         "Menor de 18 años: requiere evaluación con tablas oficiales de "
         "crecimiento OMS por edad y sexo; el IMC aislado no clasifica "

@@ -1,5 +1,3 @@
-from datetime import date
-
 from core.health import age_in_years
 from core.models import Student
 

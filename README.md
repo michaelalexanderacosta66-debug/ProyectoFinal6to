@@ -1,109 +1,58 @@
 # Kiosco de Bienestar Estudiantil
 
-Base provisional para un kiosco local de orientación preventiva de salud estudiantil. El nombre definitivo aún no fue elegido.
+Prototipo local de escritorio para orientación preventiva de bienestar estudiantil. El nombre es provisional.
 
-> El sistema ofrece orientación educativa y no sustituye una evaluación clínica, especialmente para menores de edad.
+> **Importante:** este prototipo es educativo. No diagnostica, no sustituye atención profesional y no clasifica el IMC de menores con criterios adultos.
 
-## Contenido
+## Vista previa
 
-- [Objetivo](#objetivo)
-- [Estado actual](#estado-actual)
-- [Arquitectura](#arquitectura)
-- [Instalación](#instalación)
-- [Uso](#uso)
-- [Pruebas](#pruebas)
-- [Hardware](#hardware)
-- [Limitaciones](#limitaciones)
+Estas capturas muestran la aplicación de escritorio ejecutándose en modo de simulación. En GitHub se pueden abrir a tamaño completo:
 
-## Objetivo
-
-Preparar una aplicación Python de escritorio que pueda:
-
-1. identificar al usuario;
-2. registrar una fecha de nacimiento y sexo;
-3. simular o leer peso y estatura;
-4. calcular el IMC;
-5. aplicar una escala orientativa propia;
-6. generar recomendaciones generales;
-7. guardar evaluaciones localmente;
-8. continuar el flujo sin depender de hardware.
-
-## Estado actual
-
-Completado:
-
-- interfaz PySide6 con flujo de kiosco;
-- simulación de peso, estatura e identificador;
-- cálculo y validación básica de IMC;
-- clasificación adulta convencional;
-- aviso explícito para menores sin curvas OMS integradas;
-- cuestionario y escala educativa orientativa;
-- recomendaciones generales;
-- SQLite local;
-- contrato serial y firmware inicial;
-- pruebas críticas.
-
-Pendiente:
-
-- curvas de crecimiento OMS validadas;
-- integración real de sensores;
-- calibración del HX711;
-- medición y montaje real;
-- lector QR físico;
-- gestión avanzada de datos personales.
-
-## Arquitectura
-
-```mermaid
-flowchart LR
-    UI[PySide6 UI] --> App[Lógica de aplicación]
-    App --> Health[IMC y validaciones]
-    App --> Risk[Cuestionario]
-    App --> Rules[Recomendaciones]
-    App --> DB[SQLite]
-    App --> Sensors[Contratos de sensores]
-    Sensors --> Sim[Simulación]
-    Sensors --> Serial[PySerial]
-    Serial --> Controller[Arduino o ESP32]
-```
-
-```mermaid
-flowchart TD
-    A[Inicio] --> B[Identificación]
-    B --> C[Mediciones]
-    C --> D[Cuestionario]
-    D --> E[Resultados]
-    E --> F[Guardar localmente]
-    F --> G[Nueva evaluación]
-```
-
-Responsabilidades principales:
-
-| Carpeta | Responsabilidad |
+| Inicio | Identificación |
 |---|---|
-| `app/` | interfaz PySide6 y flujo visual |
-| `core/` | modelos, cálculos, cuestionario y recomendaciones |
-| `db/` | SQLite local |
-| `hardware/` | contratos, simulación y comunicación serial |
-| `config/` | modo y parámetros externos |
-| `firmware/` | esqueleto inicial para Arduino/ESP32 |
-| `tests/` | pruebas sin dispositivos |
-| `docs/` | preparación de hardware |
+| ![Pantalla de inicio del kiosco](docs/preview/inicio.png) | ![Pantalla de identificación](docs/preview/identificacion.png) |
 
-## Instalación
+| Mediciones | Cuestionario |
+|---|---|
+| ![Pantalla de mediciones simuladas](docs/preview/mediciones.png) | ![Cuestionario preventivo orientativo](docs/preview/cuestionario.png) |
 
-Requisitos:
+| Resultados |
+|---|
+| ![Pantalla de resultados y recomendaciones](docs/preview/resultados.png) |
 
-- Python 3.10 o superior;
-- entorno virtual;
-- Linux o Windows.
+Las mediciones de demostración son aleatorias y ficticias; no representan resultados reales. Para recorrer el prototipo en tu computadora, sigue [Instalación y ejecución](#instalación-y-ejecución).
 
-### Windows
+## Qué hace
+
+- Flujo de escritorio: bienvenida, identificación, mediciones, cuestionario y orientación.
+- Funciona sin sensores: incluye simulación para probar el recorrido.
+- Calcula el IMC con validación de peso y estatura.
+- Para menores de 18 años, evita categorías adultas y advierte que hace falta una referencia de crecimiento apropiada.
+- Usa una escala educativa propia, no validada clínicamente, para organizar respuestas sobre hábitos.
+- Presenta recomendaciones generales y guarda evaluaciones localmente en SQLite.
+- Deja una capa serial preparada para futuras pruebas con un controlador físico.
+
+## Instalación y ejecución
+
+Requisitos: Python 3.10 o posterior. No se requiere conexión a sensores ni una cuenta o servicio externo.
+
+### Windows (PowerShell)
+
+Desde la carpeta del repositorio:
 
 ```powershell
 python -m venv .venv
-cpython -m pip install --upgrade pip
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
+python -m app
+```
+
+Si PowerShell bloquea la activación del entorno, puedes omitir la activación y usar el ejecutable directamente:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m app
 ```
 
 ### Linux
@@ -113,11 +62,14 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
+python -m app
 ```
 
-## Uso
+La ventana se abre en pantalla completa. Cierra la aplicación con `Alt + F4`.
 
-Modo simulación predeterminado:
+## Configuración
+
+La primera ejecución usa simulación. Los ajustes se leen desde [`config/settings.json`](config/settings.json):
 
 ```json
 {
@@ -128,40 +80,60 @@ Modo simulación predeterminado:
 }
 ```
 
-Iniciar:
+Mantén `mode` en `simulation` mientras desarrollas sin hardware. Al seleccionar `hardware`, las lecturas seriales se hacen en segundo plano y los errores se muestran en pantalla; el programa no inventa mediciones de reemplazo.
 
-```bash
-python -m app
+Los datos se guardan en `data/kiosko.db`, dentro del repositorio local. La base está excluida de Git.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    UI[Interfaz PySide6] --> Flow[Flujo de evaluación]
+    Flow --> Core[Cálculos y reglas]
+    Flow --> DB[(SQLite local)]
+    Flow --> Hardware[Contratos de sensores]
+    Hardware --> Simulation[Simulación]
+    Hardware --> Serial[PySerial]
+    Serial --> Controller[Arduino o ESP32]
 ```
 
-O, si el paquete fue instalado:
-
-```bash
-kiosco-bienestar
-```
-
-El flujo completo puede ejecutarse sin hardware.
+| Ruta | Responsabilidad |
+|---|---|
+| `app/` | Inicio y experiencia de escritorio |
+| `app/ui/` | Pantallas, estilos y medición asíncrona |
+| `core/` | Modelos, cálculo de IMC, puntuación y recomendaciones |
+| `hardware/` | Interfaces, sensores simulados y protocolo serial |
+| `config/` | Parámetros de ejecución |
+| `db/` | Persistencia local SQLite |
+| `firmware/` | Punto de partida para el microcontrolador |
+| `tests/` | Pruebas automáticas sin hardware |
+| `docs/` | Guía y capturas del prototipo |
 
 ## Pruebas
 
+Con el entorno virtual activado:
+
 ```bash
-pytest
+python -m pytest
 ```
 
-Las pruebas cubren validaciones, categorías adultas, escala orientativa, SQLite, simuladores y formato serial.
+Las pruebas no necesitan sensores. Cubren cálculos, validaciones, menores, cuestionario, persistencia, configuración y protocolo.
 
-## Hardware
+## Preparación de hardware
 
-Consulta [docs/HARDWARE.md](docs/HARDWARE.md).
+La integración física está pendiente de compra y pruebas. Componentes previstos:
 
-El protocolo inicial usa una línea JSON por solicitud y respuesta. Python no abrirá hardware si `config/settings.json` mantiene `simulation`.
+- celdas de carga y amplificador HX711;
+- sensor ultrasónico HC-SR04;
+- Arduino o ESP32;
+- pantalla táctil, lector QR, alimentación y estructura.
 
-## Limitaciones
+El protocolo de una línea JSON y el estado de cada componente están en [docs/HARDWARE.md](docs/HARDWARE.md). Para el sensor ultrasónico, el controlador enviará la distancia en centímetros; Python la convertirá a estatura usando `sensor_mount_height_cm`.
 
-- no existen curvas OMS locales validadas;
-- no se afirma precisión clínica;
-- el HC-SR04 no fue probado;
-- el modo hardware cae a simulación si no puede abrir el puerto configurado;
-- el lector QR sigue siendo simulado;
-- las evaluaciones se almacenan en `data/kiosco.db`;
-- no se envían datos a terceros.
+## Limitaciones conocidas
+
+- No hay sensores físicos conectados ni precisión de hardware verificada.
+- La referencia de crecimiento de la OMS para menores todavía no está integrada.
+- El cuestionario y su puntuación son orientativos, no validados clínicamente.
+- No se envían datos fuera del dispositivo.
+- Las recomendaciones son generales y no constituyen una dieta o tratamiento.

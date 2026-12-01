@@ -1,11 +1,14 @@
+import sqlite3
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt, QThreadPool
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
+    QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -17,304 +20,402 @@ from PySide6.QtWidgets import (
 )
 
 from config.settings import Settings
-from core.health import calculate_bmi, interpret_bmi_for_age
-from core.models import Evaluation, Measurements, Student
-from core.questionnaire import RiskAnswers, score_diabetes_risk
-from core.recommendations import build_recommendations
+from core.evaluation import create_evaluation
+from core.health import validate_height, validate_weight
+from core.models import Measurements, Student
+from core.questionnaire import RiskAnswers
 from db.database import EvaluationDatabase
+from hardware.serial_sensors import (
+    SerialHeightSensor,
+    SerialSensor,
+    SerialWeightSensor,
+)
 from hardware.simulation import (
     SimulatedHeightSensor,
     SimulatedIdentifierReader,
     SimulatedWeightSensor,
 )
-from hardware.serial_sensors import SerialHeightSensor, SerialSensor, SerialWeightSensor
+from app.ui.measurement_task import MeasurementTask
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        database: EvaluationDatabase | None = None,
+    ) -> None:
         super().__init__()
-        self.settings = Settings.load()
-        self.database = EvaluationDatabase()
-        self.identifier_reader = SimulatedIdentifierReader()
-        if self.settings.mode.lower() == "hardware":
-            serial_sensor = SerialSensor(
+        self.settings = settings or Settings.load()
+        project_root = Path(__file__).resolve().parents[2]
+        self.database = database or EvaluationDatabase(
+            project_root / "data" / "kiosko.db"
+        )
+        self.measurements: Measurements | None = None
+        self.student: Student | None = None
+        self.measurement_task: MeasurementTask | None = None
+
+        if self.settings.mode == "hardware":
+            controller = SerialSensor(
                 self.settings.serial_port,
                 self.settings.serial_baud,
             )
-            try:
-                serial_sensor.open()
-            except RuntimeError:
-                serial_sensor = None
-            if serial_sensor is not None:
-                self.weight_sensor = SerialWeightSensor(serial_sensor)
-                self.height_sensor = SerialHeightSensor(serial_sensor)
-            else:
-                self.weight_sensor = SimulatedWeightSensor()
-                self.height_sensor = SimulatedHeightSensor()
-                self.hardware_fallback = True
+            self.weight_sensor = SerialWeightSensor(controller)
+            self.height_sensor = SerialHeightSensor(
+                controller,
+                self.settings.sensor_mount_height_cm,
+            )
+            self.identifier_reader = None
         else:
             self.weight_sensor = SimulatedWeightSensor()
             self.height_sensor = SimulatedHeightSensor()
-            self.hardware_fallback = False
-        self.student: Student | None = None
-        self.measurements: Measurements | None = None
-        self.answers: RiskAnswers | None = None
+            self.identifier_reader = SimulatedIdentifierReader()
 
         self.setWindowTitle("Kiosco de Bienestar")
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self._apply_theme()
-
-        self.pages.addWidget(self._welcome_page())
-        self.pages.addWidget(self._identification_page())
-        self.pages.addWidget(self._measurements_page())
-        self.pages.addWidget(self._questionnaire_page())
-        self.pages.addWidget(self._results_page())
+        self._build_pages()
 
     def _apply_theme(self) -> None:
-        theme_path = Path(__file__).with_name("theme.qss")
-        if theme_path.exists():
-            self.setStyleSheet(theme_path.read_text(encoding="utf-8"))
+        theme = Path(__file__).with_name("theme.qss")
+        self.setStyleSheet(theme.read_text(encoding="utf-8"))
 
-    def _pill(self, text: str, handler, style: str = "pillLight") -> QPushButton:
-        button = QPushButton(text)
-        button.setProperty("class", style)
-        button.clicked.connect(handler)
-        return button
+    def _build_pages(self) -> None:
+        self.pages.addWidget(self._build_welcome_page())
+        self.pages.addWidget(self._build_identification_page())
+        self.pages.addWidget(self._build_measurement_page())
+        self.pages.addWidget(self._build_questionnaire_page())
+        self.pages.addWidget(self._build_results_page())
 
-    def _center_column(self) -> tuple[QWidget, QVBoxLayout]:
+    def _build_welcome_page(self) -> QWidget:
         page = QWidget()
+        page.setObjectName("heroPage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(64, 48, 64, 48)
-        layout.setSpacing(20)
-        return page, layout
+        layout.setContentsMargins(72, 56, 72, 56)
+        layout.setSpacing(22)
 
-    def _welcome_page(self) -> QWidget:
-        page = QWidget()
-        page.setProperty("class", "hero")
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(64, 48, 64, 48)
+        eyebrow = QLabel("ORIENTACIÓN PREVENTIVA · MODO SIMULACIÓN")
+        eyebrow.setStyleSheet("color: white;")
+        layout.addWidget(eyebrow)
+        layout.addStretch()
+
         title = QLabel("Bienestar")
         title.setObjectName("heroTitle")
         title.setWordWrap(True)
         layout.addWidget(title)
+        intro = QLabel(
+            "Conoce tus mediciones y hábitos. Recibe orientación general, "
+            "clara y pensada para estudiantes."
+        )
+        intro.setWordWrap(True)
+        intro.setMaximumWidth(640)
+        intro.setStyleSheet("color: white; font-size: 18px;")
+        layout.addWidget(intro)
         layout.addStretch()
-        layout.addWidget(self._pill("Iniciar evaluación", lambda: self.pages.setCurrentIndex(1), "pillDark"))
+
+        layout.addWidget(
+            self._button(
+                "Iniciar evaluación",
+                lambda: self.pages.setCurrentIndex(1),
+                "pillDark",
+            )
+        )
         return page
 
-    def _identification_page(self) -> QWidget:
-        page, layout = self._center_column()
-        layout.addWidget(self._title("Identificación"))
+    def _build_identification_page(self) -> QWidget:
+        page, layout = self._new_page("Identificación")
+        layout.addWidget(
+            QLabel("Usaremos un código de prueba en simulación. No necesitas un QR.")
+        )
 
+        form = QFormLayout()
+        form.setSpacing(16)
         self.identifier_input = QLineEdit()
         self.identifier_input.setPlaceholderText("Código o carnet")
-        self.identifier_input.setText(self.identifier_reader.read_identifier())
-        layout.addWidget(QLabel("Identificador"))
-        layout.addWidget(self.identifier_input)
+        if self.identifier_reader is not None:
+            self.identifier_input.setText(self.identifier_reader.read_identifier())
+        form.addRow("Código de estudiante", self.identifier_input)
 
-        self.birth_date = QDateEdit()
-        self.birth_date.setCalendarPopup(True)
-        self.birth_date.setDisplayFormat("dd/MM/yyyy")
-        self.birth_date.setDate(QDate.currentDate().addYears(-16))
-        layout.addWidget(QLabel("Fecha de nacimiento"))
-        layout.addWidget(self.birth_date)
+        self.birth_date_input = QDateEdit()
+        self.birth_date_input.setCalendarPopup(True)
+        self.birth_date_input.setDisplayFormat("dd/MM/yyyy")
+        self.birth_date_input.setDate(QDate.currentDate())
+        form.addRow("Fecha de nacimiento", self.birth_date_input)
 
         self.sex_input = QComboBox()
-        self.sex_input.addItems(["female", "male", "unspecified"])
-        layout.addWidget(QLabel("Sexo requerido para futuras tablas de referencia"))
-        layout.addWidget(self.sex_input)
+        self.sex_input.addItem("Mujer", "female")
+        self.sex_input.addItem("Hombre", "male")
+        self.sex_input.addItem("Prefiero no responder", "unspecified")
+        form.addRow("Sexo para referencia de crecimiento", self.sex_input)
+        layout.addLayout(form)
 
-        self.identification_error = QLabel()
-        self.identification_error.setObjectName("muted")
+        self.identification_error = self._status_label()
         layout.addWidget(self.identification_error)
         layout.addStretch()
-        layout.addWidget(self._pill("Continuar", self._continue_to_measurements))
+        layout.addWidget(self._button("Continuar", self._continue_to_measurements))
         return page
 
-    def _measurements_page(self) -> QWidget:
-        page, layout = self._center_column()
-        layout.addWidget(self._title("Mediciones"))
-        self.weight_label = QLabel("Peso: -- kg")
-        self.height_label = QLabel("Estatura: -- cm")
-        layout.addWidget(self.weight_label)
-        layout.addWidget(self.height_label)
-        self.measurement_error = QLabel()
-        self.measurement_error.setObjectName("muted")
-        layout.addWidget(self.measurement_error)
+    def _build_measurement_page(self) -> QWidget:
+        page, layout = self._new_page("Mediciones")
+        layout.addWidget(
+            QLabel(
+                "En simulación se generan valores de demostración. "
+                "No son mediciones reales."
+            )
+        )
+
+        metrics = QHBoxLayout()
+        self.weight_label = self._metric_label("Peso", "-- kg")
+        self.height_label = self._metric_label("Estatura", "-- cm")
+        metrics.addWidget(self.weight_label)
+        metrics.addWidget(self.height_label)
+        layout.addLayout(metrics)
+
+        self.measurement_status = self._status_label()
+        layout.addWidget(self.measurement_status)
         layout.addStretch()
-        layout.addWidget(self._pill("Medir", self._run_measurements))
-        self.measure_continue = self._pill("Continuar", lambda: self.pages.setCurrentIndex(3))
+
+        self.measure_button = self._button("Tomar mediciones", self._start_measurement)
+        self.measure_continue = self._button(
+            "Continuar",
+            lambda: self.pages.setCurrentIndex(3),
+        )
         self.measure_continue.setEnabled(False)
+        layout.addWidget(self.measure_button)
         layout.addWidget(self.measure_continue)
         return page
 
-    def _questionnaire_page(self) -> QWidget:
-        page, layout = self._center_column()
+    def _build_questionnaire_page(self) -> QWidget:
+        page, layout = self._new_page("Hábitos")
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(14)
-        content_layout.addWidget(self._title("Cuestionario orientativo"))
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        questions = QWidget()
+        question_layout = QVBoxLayout(questions)
+        question_layout.setContentsMargins(0, 0, 0, 0)
+        question_layout.setSpacing(16)
 
-        self.family_history = QCheckBox("Tengo antecedentes familiares de diabetes")
-        self.physical_activity = QCheckBox("Realizo actividad física regularmente")
+        self.family_history = QCheckBox(
+            "Tengo antecedentes familiares de diabetes"
+        )
+        self.physical_activity = QCheckBox(
+            "Realizo actividad física con regularidad"
+        )
         self.physical_activity.setChecked(True)
-        self.balanced_diet = QCheckBox("Mi alimentación suele ser variada y equilibrada")
+        self.balanced_diet = QCheckBox(
+            "Mi alimentación suele ser variada"
+        )
         self.balanced_diet.setChecked(True)
-        self.sugary_drinks = QCheckBox("Consumo bebidas azucaradas con frecuencia")
-        self.adequate_sleep = QCheckBox("Duermo y descanso de forma adecuada")
+        self.sugary_drinks = QCheckBox(
+            "Consumo bebidas azucaradas con frecuencia"
+        )
+        self.adequate_sleep = QCheckBox(
+            "Duermo y descanso de forma adecuada"
+        )
         self.adequate_sleep.setChecked(True)
-        for control in (
+
+        for question in (
             self.family_history,
             self.physical_activity,
             self.balanced_diet,
             self.sugary_drinks,
             self.adequate_sleep,
         ):
-            content_layout.addWidget(control)
-        content_layout.addWidget(
-            QLabel(
-                "Esta escala es educativa y orientativa. "
-                "No constituye una evaluación diagnóstica."
-            )
+            question_layout.addWidget(question)
+
+        notice = QLabel(
+            "Cuestionario educativo y orientativo. No es un instrumento "
+            "clínicamente validado ni produce un diagnóstico."
         )
-        content_layout.addWidget(self._pill("Ver resultados", self._show_results))
-        scroll.setWidget(content)
+        notice.setWordWrap(True)
+        notice.setObjectName("muted")
+        question_layout.addWidget(notice)
+        scroll.setWidget(questions)
         layout.addWidget(scroll)
+
+        self.questionnaire_error = self._status_label()
+        layout.addWidget(self.questionnaire_error)
+        layout.addStretch()
+        layout.addWidget(self._button("Ver resultados", self._show_results))
         return page
 
-    def _results_page(self) -> QWidget:
-        page, layout = self._center_column()
+    def _build_results_page(self) -> QWidget:
+        page, layout = self._new_page("Tu orientación")
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         content = QWidget()
         content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(14)
-        content_layout.addWidget(self._title("Resultados"))
 
         self.result_summary = QLabel()
         self.result_summary.setWordWrap(True)
+        content_layout.addWidget(self.result_summary)
+        content_layout.addWidget(QLabel("Sugerencias para tu día a día"))
         self.result_recommendations = QLabel()
         self.result_recommendations.setWordWrap(True)
-        content_layout.addWidget(self.result_summary)
-        content_layout.addWidget(QLabel("Orientaciones"))
         content_layout.addWidget(self.result_recommendations)
-        content_layout.addWidget(
-            QLabel(
-                "Los resultados son orientativos y no sustituyen "
-                "una evaluación médica."
-            )
+        notice = QLabel(
+            "Esta orientación no es un diagnóstico y no sustituye "
+            "una consulta con un profesional de salud."
         )
-        content_layout.addWidget(self._pill("Nueva evaluación", self._reset_flow))
+        notice.setObjectName("muted")
+        notice.setWordWrap(True)
+        content_layout.addWidget(notice)
         scroll.setWidget(content)
         layout.addWidget(scroll)
+
+        layout.addWidget(self._button("Hacer otra evaluación", self._reset_flow))
         return page
 
-    def _title(self, text: str) -> QLabel:
-        title = QLabel(text)
-        title.setObjectName("pageTitle")
-        title.setWordWrap(True)
-        return title
+    def _new_page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(64, 48, 64, 48)
+        layout.setSpacing(20)
+
+        eyebrow = QLabel("KIOSCO DE BIENESTAR")
+        eyebrow.setObjectName("eyebrow")
+        layout.addWidget(eyebrow)
+        heading = QLabel(title)
+        heading.setObjectName("pageTitle")
+        heading.setWordWrap(True)
+        layout.addWidget(heading)
+        return page, layout
+
+    def _button(self, text: str, action, style: str = "pillLight") -> QPushButton:
+        button = QPushButton(text)
+        button.setObjectName(style)
+        button.setMinimumHeight(52)
+        button.clicked.connect(action)
+        return button
+
+    @staticmethod
+    def _status_label() -> QLabel:
+        label = QLabel()
+        label.setObjectName("statusError")
+        label.setWordWrap(True)
+        return label
+
+    @staticmethod
+    def _metric_label(title: str, value: str) -> QLabel:
+        label = QLabel(f"{title}\n{value}")
+        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        label.setMinimumHeight(110)
+        label.setStyleSheet(
+            "border: 1px solid #000; padding: 18px; font-size: 20px;"
+        )
+        return label
 
     def _continue_to_measurements(self) -> None:
         identifier = self.identifier_input.text().strip()
-        qdate = self.birth_date.date()
-        birth_date = date(qdate.year(), qdate.month(), qdate.day())
+        selected = self.birth_date_input.date()
+        birth_date = date(selected.year(), selected.month(), selected.day())
         if not identifier:
-            self.identification_error.setText("Ingresa un código o carnet válido.")
+            self.identification_error.setText("Ingresa un código de estudiante.")
             return
         if birth_date >= date.today():
-            self.identification_error.setText("La fecha de nacimiento no es válida.")
+            self.identification_error.setText(
+                "Selecciona una fecha de nacimiento anterior a hoy."
+            )
             return
-        sex = self.sex_input.currentText()
-        self.student = Student(identifier, birth_date, sex)
+
+        self.student = Student(
+            identifier=identifier,
+            birth_date=birth_date,
+            sex=self.sex_input.currentData(),
+        )
         self.identification_error.clear()
         self.pages.setCurrentIndex(2)
 
-    def _run_measurements(self) -> None:
+    def _start_measurement(self) -> None:
+        self.measure_button.setEnabled(False)
+        self.measure_continue.setEnabled(False)
+        self.measurement_status.setText("Tomando mediciones…")
+
+        task = MeasurementTask(self.weight_sensor, self.height_sensor)
+        task.signals.succeeded.connect(self._measurement_succeeded)
+        task.signals.failed.connect(self._measurement_failed)
+        self.measurement_task = task
+        QThreadPool.globalInstance().start(task)
+
+    def _measurement_succeeded(self, weight: float, height: float) -> None:
+        self.measurement_task = None
+        self.measure_button.setEnabled(True)
         try:
-            if getattr(self, "hardware_fallback", False):
-                self.measurement_error.setText(
-                    "Hardware no disponible: usando mediciones simuladas."
-                )
-            weight = self.weight_sensor.measure()
-            height = self.height_sensor.measure()
-            if hasattr(self.weight_sensor, "validate"):
-                weight = self.weight_sensor.validate(weight)
-            if hasattr(self.height_sensor, "validate"):
-                height = self.height_sensor.validate(height)
-            from core.health import validate_height, validate_weight
             weight = validate_weight(weight)
             height = validate_height(height)
-            self.measurements = Measurements(weight, height)
-            self.weight_label.setText(f"Peso: {weight:.2f} kg")
-            self.height_label.setText(f"Estatura: {height:.1f} cm")
-            self.measurement_error.clear()
-            self.measure_continue.setEnabled(True)
-        except (RuntimeError, ValueError) as exc:
-            self.measurement_error.setText(str(exc))
-            self.measure_continue.setEnabled(False)
+        except ValueError as error:
+            self.measurements = None
+            self.measurement_status.setText(str(error))
+            return
+
+        self.measurements = Measurements(weight, height)
+        self.weight_label.setText(f"Peso\n{weight:.2f} kg")
+        self.height_label.setText(f"Estatura\n{height:.1f} cm")
+        if self.settings.mode == "simulation":
+            self.measurement_status.setText("Valores simulados para demostración.")
+        else:
+            self.measurement_status.setText("Mediciones recibidas del controlador.")
+        self.measure_continue.setEnabled(True)
+
+    def _measurement_failed(self, message: str) -> None:
+        self.measurement_task = None
+        self.measure_button.setEnabled(True)
+        self.measurements = None
+        self.measurement_status.setText(
+            f"No se pudo completar la medición: {message}"
+        )
 
     def _show_results(self) -> None:
         if self.student is None or self.measurements is None:
-            self.pages.setCurrentIndex(1)
+            self.questionnaire_error.setText(
+                "Completa primero la identificación y las mediciones."
+            )
             return
 
-        self.answers = RiskAnswers(
+        answers = RiskAnswers(
             family_history=self.family_history.isChecked(),
             physically_active=self.physical_activity.isChecked(),
             balanced_diet=self.balanced_diet.isChecked(),
             sugary_drinks_often=self.sugary_drinks.isChecked(),
             adequate_sleep=self.adequate_sleep.isChecked(),
         )
-        score, level = score_diabetes_risk(self.answers)
-        bmi = calculate_bmi(
-            self.measurements.weight_kg,
-            self.measurements.height_cm,
-        )
-        interpretation = interpret_bmi_for_age(
-            bmi,
-            self.student.birth_date,
-            self.student.sex,
-        )
-        recommendations = build_recommendations(
-            interpretation,
-            level,
+        evaluation = create_evaluation(
             self.student,
+            self.measurements,
+            answers,
         )
-        evaluation = Evaluation(
-            student=self.student,
-            measurements=self.measurements,
-            bmi=bmi,
-            bmi_interpretation=interpretation,
-            questionnaire_score=score,
-            questionnaire_level=level,
-            recommendations=recommendations,
-            created_at=date.today(),
-        )
-        self.database.save(evaluation)
-        previous = self.database.count_for(self.student.identifier)
+        previous_count = self.database.count_for(self.student.identifier)
+        try:
+            self.database.save(evaluation)
+        except sqlite3.Error as error:
+            self.questionnaire_error.setText(
+                f"No se pudieron guardar los resultados localmente: {error}"
+            )
+            return
 
         self.result_summary.setText(
             f"Peso: {evaluation.measurements.weight_kg:.2f} kg\n"
             f"Estatura: {evaluation.measurements.height_cm:.1f} cm\n"
             f"IMC: {evaluation.bmi:.1f}\n"
-            f"{evaluation.bmi_interpretation}\n"
-            f"Cuestionario: {evaluation.questionnaire_score} - "
+            f"{evaluation.bmi_interpretation}\n\n"
+            f"Cuestionario: {evaluation.questionnaire_score} puntos — "
             f"{evaluation.questionnaire_level}\n"
-            f"Evaluaciones anteriores registradas: {max(previous - 1, 0)}"
+            f"Evaluaciones anteriores: {previous_count}"
         )
         self.result_recommendations.setText(
-            "\n".join(f"• {item}" for item in evaluation.recommendations)
+            "\n".join(f"•  {item}" for item in evaluation.recommendations)
         )
         self.pages.setCurrentIndex(4)
 
     def _reset_flow(self) -> None:
         self.student = None
         self.measurements = None
-        self.answers = None
         self.identifier_input.clear()
+        self.birth_date_input.setDate(QDate.currentDate())
         self.measure_continue.setEnabled(False)
+        self.measurement_status.clear()
+        self.questionnaire_error.clear()
         self.pages.setCurrentIndex(0)

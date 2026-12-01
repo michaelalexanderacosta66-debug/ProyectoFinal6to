@@ -24,9 +24,9 @@ void loop() {
   if (line.indexOf("\"type\":\"MEASURE_WEIGHT\"") >= 0) {
     // TODO: reemplazar por una lectura HX711 calibrada.
     sendError("El sensor de peso real no está conectado");
-  } else if (line.indexOf("\"type\":\"MEASURE_HEIGHT\"") >= 0) {
+  } else if (line.indexOf("\"type\":\"MEASURE_DISTANCE\"") >= 0) {
     // TODO: reemplazar por HC-SR04 y validar el rango.
-    sendError("El sensor de estatura real no está conectado");
+    sendError("El sensor de distancia real no está conectado");
   } else if (line.length() > 0) {
     sendError("Comando no reconocido");
   }

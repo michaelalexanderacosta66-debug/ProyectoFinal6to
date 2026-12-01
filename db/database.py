@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-from core.models import Evaluation, Measurements, Student
+from core.models import Evaluation
 
 
 class EvaluationDatabase:
