@@ -5,8 +5,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QBoxLayout, QFormLayout
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QBoxLayout,
+    QFormLayout,
+)
 
 from config.settings import Settings
 from db.database import EvaluationDatabase
@@ -28,10 +34,19 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
 
     QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 1
+    assert window.step_progress_bars[0].value() == 1
+
+    QTest.mouseClick(window.identification_back, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 0
+    QTest.mouseClick(window.start_button, Qt.MouseButton.LeftButton)
 
     window.birth_date_input.setDate(QDate.currentDate().addYears(-16))
     QTest.mouseClick(window.identification_continue, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 2
+
+    QTest.mouseClick(window.measurement_back, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 1
+    QTest.mouseClick(window.identification_continue, Qt.MouseButton.LeftButton)
 
     QTest.mouseClick(window.measure_button, Qt.MouseButton.LeftButton)
     deadline = time.monotonic() + 5
@@ -42,6 +57,9 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
 
     QTest.mouseClick(window.measure_continue, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 3
+    QTest.mouseClick(window.questionnaire_back, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 2
+    QTest.mouseClick(window.measure_continue, Qt.MouseButton.LeftButton)
     QTest.mouseClick(window.show_results_button, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 3
     assert "Responde cada pregunta" in window.questionnaire_error.text()
@@ -63,6 +81,37 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
     assert len(pdf) > 1000
     assert b"DEMO-ESTUDIANTE-01" not in pdf
 
+    QTest.mouseClick(window.results_back, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 3
+    window.close()
+
+
+def test_popup_controls_keep_light_high_contrast_palettes(qt_app, tmp_path):
+    database = EvaluationDatabase(tmp_path / "evaluations.db")
+    window = MainWindow(Settings(), database)
+    combo_view = window.sex_input.view()
+    calendar = window.birth_date_input.calendarWidget()
+    calendar_view = calendar.findChild(QAbstractItemView)
+
+    assert combo_view.palette().color(QPalette.ColorRole.Base) == QColor("#ffffff")
+    assert combo_view.palette().color(QPalette.ColorRole.Text) == QColor("#000000")
+    assert combo_view.palette().color(QPalette.ColorRole.Highlight) == QColor(
+        "#e5e5e5"
+    )
+    assert combo_view.palette().color(QPalette.ColorRole.HighlightedText) == QColor(
+        "#000000"
+    )
+    assert calendar.palette().color(QPalette.ColorRole.Window) == QColor("#ffffff")
+    assert calendar_view is not None
+    assert calendar_view.palette().color(QPalette.ColorRole.Base) == QColor("#ffffff")
+    assert calendar_view.palette().color(QPalette.ColorRole.Text) == QColor("#000000")
+    assert calendar.locale().name() == "es_ES"
+    assert calendar.firstDayOfWeek() == Qt.DayOfWeek.Monday
+    for day in (Qt.DayOfWeek.Saturday, Qt.DayOfWeek.Sunday):
+        assert calendar.weekdayTextFormat(day).foreground().color() == QColor(
+            "#000000"
+        )
+    assert [bar.value() for bar in window.step_progress_bars] == [1, 2, 3, 4]
     window.close()
 
 
@@ -77,6 +126,10 @@ def test_window_layout_adapts_to_small_and_large_sizes(qt_app, tmp_path):
     assert (
         window.identification_form.rowWrapPolicy()
         == QFormLayout.RowWrapPolicy.WrapAllRows
+    )
+    assert all(
+        layout.direction() == QBoxLayout.Direction.TopToBottom
+        for layout in window.action_layouts
     )
     assert all(
         area.horizontalScrollBarPolicy()
@@ -99,6 +152,10 @@ def test_window_layout_adapts_to_small_and_large_sizes(qt_app, tmp_path):
     assert (
         window.identification_form.rowWrapPolicy()
         == QFormLayout.RowWrapPolicy.DontWrapRows
+    )
+    assert all(
+        layout.direction() == QBoxLayout.Direction.LeftToRight
+        for layout in window.action_layouts
     )
     assert "font-size: 153px" in window.hero_title.styleSheet()
     window.close()

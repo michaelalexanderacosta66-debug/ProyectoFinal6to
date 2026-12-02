@@ -20,6 +20,22 @@
         <span class="preview-label">VISTA PREVIA INTERACTIVA</span>
       </header>
 
+      <div class="step-progress" id="step-progress" hidden>
+        <p id="step-status">Paso 1 de 4 · Identificación</p>
+        <div
+          class="step-track"
+          id="step-track"
+          role="progressbar"
+          aria-label="Progreso de la evaluación"
+          aria-valuemin="0"
+          aria-valuemax="4"
+          aria-valuenow="0"
+          aria-valuetext="Aún no iniciada"
+        >
+          <span id="step-progress-fill"></span>
+        </div>
+      </div>
+
       <section id="inicio" class="screen hero" aria-labelledby="welcome-title">
         <p class="eyebrow">ORIENTACIÓN PREVENTIVA · DEMOSTRACIÓN</p>
         <div class="hero-copy">

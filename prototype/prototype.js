@@ -5,6 +5,7 @@ const screenIds = [
   "cuestionario",
   "resultados",
 ];
+const flowStepIds = screenIds.slice(1);
 
 const state = {
   weightKg: null,
@@ -16,14 +17,28 @@ const state = {
 const screens = screenIds.map((id) => document.getElementById(id));
 const stepAnnouncement = document.getElementById("step-announcement");
 const birthDateInput = document.getElementById("birth-date");
+const stepProgress = document.getElementById("step-progress");
+const stepStatus = document.getElementById("step-status");
+const stepTrack = document.getElementById("step-track");
+const stepProgressFill = document.getElementById("step-progress-fill");
 
 function showScreen(screenId) {
   screens.forEach((screen) => {
     screen.hidden = screen.id !== screenId;
   });
-  const index = screenIds.indexOf(screenId);
+  const screen = document.getElementById(screenId);
+  const heading = screen.querySelector("h1, h2").textContent;
+  const step = flowStepIds.indexOf(screenId) + 1;
+  stepProgress.hidden = step === 0;
+  if (step > 0) {
+    const progressText = `Paso ${step} de ${flowStepIds.length} · ${heading}`;
+    stepStatus.textContent = progressText;
+    stepTrack.setAttribute("aria-valuenow", String(step));
+    stepTrack.setAttribute("aria-valuetext", progressText);
+    stepProgressFill.style.transform = `scaleX(${step / flowStepIds.length})`;
+  }
   stepAnnouncement.textContent =
-    `${screens[index].querySelector("h1, h2").textContent}, paso ${index + 1} de 5`;
+    step > 0 ? `${heading}, paso ${step} de 4` : heading;
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -268,12 +283,18 @@ document
 document.getElementById("measure-button").addEventListener("click", () => {
   state.weightKg = Number((52 + Math.random() * 36).toFixed(1));
   state.heightCm = Number((150 + Math.random() * 34).toFixed(1));
+  const metricCards = document.querySelectorAll(".metric");
+  metricCards.forEach((card) => {
+    card.classList.remove("is-ready");
+    requestAnimationFrame(() => card.classList.add("is-ready"));
+  });
   document.getElementById("weight-value").textContent =
     `${state.weightKg.toFixed(1)} kg`;
   document.getElementById("height-value").textContent =
     `${state.heightCm.toFixed(1)} cm`;
   document.getElementById("measurement-status").textContent =
-    "Lecturas simuladas para esta demostración.";
+    "Lecturas simuladas para esta demostración. Puedes repetirlas cuando quieras.";
+  document.getElementById("measure-button").textContent = "Volver a simular";
   document.getElementById("measure-continue").disabled = false;
 });
 

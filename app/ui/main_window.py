@@ -2,10 +2,19 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt, QThreadPool
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import QDate, QLocale, QModelIndex, Qt, QThreadPool
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QPainter,
+    QPalette,
+    QPen,
+    QResizeEvent,
+    QTextCharFormat,
+)
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QBoxLayout,
     QComboBox,
     QDateEdit,
@@ -14,12 +23,20 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMainWindow,
     QMessageBox,
+    QProgressBar,
     QPushButton,
+    QSpinBox,
     QSizePolicy,
     QScrollArea,
     QStackedWidget,
+    QStyle,
+    QStyleFactory,
+    QStyleOptionViewItem,
+    QStyledItemDelegate,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -45,6 +62,32 @@ from app.ui.measurement_task import MeasurementTask
 from app.ui.report_pdf import export_evaluation_pdf
 
 
+class _ReadablePopupDelegate(QStyledItemDelegate):
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex,
+    ) -> None:
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        background = "#e5e5e5" if selected else "#f1f1f1" if hovered else "#ffffff"
+
+        painter.save()
+        painter.fillRect(option.rect, QColor(background))
+        painter.setFont(option.font)
+        painter.setPen(QColor("#000000"))
+        painter.drawText(
+            option.rect.adjusted(8, 0, -8, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            str(index.data(Qt.ItemDataRole.DisplayRole) or ""),
+        )
+        if option.state & QStyle.StateFlag.State_HasFocus:
+            painter.setPen(QPen(QColor("#000000"), 1))
+            painter.drawRect(option.rect.adjusted(1, 1, -1, -1))
+        painter.restore()
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self,
@@ -52,6 +95,7 @@ class MainWindow(QMainWindow):
         database: EvaluationDatabase | None = None,
     ) -> None:
         super().__init__()
+        self.setStyle(QStyleFactory.create("Fusion"))
         self.font_family = register_ui_font()
         self.settings = settings or Settings.load()
         self.project_root = Path(__file__).resolve().parents[2]
@@ -63,6 +107,8 @@ class MainWindow(QMainWindow):
         self.page_headings: list[QLabel] = []
         self.page_scroll_areas: list[QScrollArea] = []
         self.form_layouts: list[QFormLayout] = []
+        self.action_layouts: list[QBoxLayout] = []
+        self.step_progress_bars: list[QProgressBar] = []
         self.measurements: Measurements | None = None
         self.student: Student | None = None
         self.measurement_task: MeasurementTask | None = None
@@ -90,6 +136,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.pages)
         self._apply_theme()
         self._build_pages()
+        self._style_popup_controls()
         self._apply_responsive_layout()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
@@ -191,7 +238,14 @@ class MainWindow(QMainWindow):
             "Continuar",
             self._continue_to_measurements,
         )
-        layout.addWidget(self.identification_continue)
+        self.identification_back = self._button(
+            "Volver",
+            lambda: self.pages.setCurrentIndex(0),
+            "textButton",
+        )
+        layout.addLayout(
+            self._action_row(self.identification_back, self.identification_continue)
+        )
         return page
 
     def _build_measurement_page(self) -> QWidget:
@@ -222,8 +276,18 @@ class MainWindow(QMainWindow):
             lambda: self.pages.setCurrentIndex(3),
         )
         self.measure_continue.setEnabled(False)
-        layout.addWidget(self.measure_button)
-        layout.addWidget(self.measure_continue)
+        self.measurement_back = self._button(
+            "Volver",
+            lambda: self.pages.setCurrentIndex(1),
+            "textButton",
+        )
+        layout.addLayout(
+            self._action_row(
+                self.measurement_back,
+                self.measure_button,
+                self.measure_continue,
+            )
+        )
         return page
 
     def _build_questionnaire_page(self) -> QWidget:
@@ -263,7 +327,14 @@ class MainWindow(QMainWindow):
             "Ver resultados",
             self._show_results,
         )
-        layout.addWidget(self.show_results_button)
+        self.questionnaire_back = self._button(
+            "Volver",
+            lambda: self.pages.setCurrentIndex(2),
+            "textButton",
+        )
+        layout.addLayout(
+            self._action_row(self.questionnaire_back, self.show_results_button)
+        )
         return page
 
     def _build_results_page(self) -> QWidget:
@@ -289,8 +360,23 @@ class MainWindow(QMainWindow):
             self._export_pdf,
         )
         self.export_pdf_button.setEnabled(False)
-        layout.addWidget(self.export_pdf_button)
-        layout.addWidget(self._button("Hacer otra evaluación", self._reset_flow))
+        self.results_back = self._button(
+            "Revisar hábitos",
+            lambda: self.pages.setCurrentIndex(3),
+            "textButton",
+        )
+        self.restart_button = self._button(
+            "Hacer otra evaluación",
+            self._reset_flow,
+            "textButton",
+        )
+        layout.addLayout(
+            self._action_row(
+                self.results_back,
+                self.export_pdf_button,
+                self.restart_button,
+            )
+        )
         return page
 
     def _new_page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
@@ -326,9 +412,19 @@ class MainWindow(QMainWindow):
         self.page_layouts.append(layout)
 
         layout.addWidget(self._logo_widget())
-        eyebrow = QLabel("KIOSCO DE BIENESTAR")
+        step_number = len(self.page_layouts)
+        eyebrow = QLabel(f"PASO {step_number:02d} DE 04 · {title.upper()}")
         eyebrow.setObjectName("eyebrow")
         layout.addWidget(eyebrow)
+        progress = QProgressBar()
+        progress.setObjectName("stepProgress")
+        progress.setRange(0, 4)
+        progress.setValue(step_number)
+        progress.setTextVisible(False)
+        progress.setAccessibleName(f"Progreso: paso {step_number} de 4")
+        progress.setFixedHeight(4)
+        self.step_progress_bars.append(progress)
+        layout.addWidget(progress)
         heading = QLabel(title)
         heading.setObjectName("pageTitle")
         heading.setWordWrap(True)
@@ -337,6 +433,95 @@ class MainWindow(QMainWindow):
         scroll.setWidget(container)
         self.page_scroll_areas.append(scroll)
         return scroll, layout
+
+    def _style_popup_controls(self) -> None:
+        for combo in self.findChildren(QComboBox):
+            view = combo.view()
+            view.setStyleSheet(
+                "QListView { background-color: #ffffff; color: #000000; "
+                "border: 1px solid #000000; outline: 0; } "
+                "QListView::item { background-color: #ffffff; "
+                "color: #000000; padding: 6px 8px; } "
+                "QListView::item:selected { background-color: #e5e5e5; "
+                "color: #000000; } "
+                "QListView::item:hover { background-color: #f1f1f1; "
+                "color: #000000; } "
+                "QListView { selection-background-color: #e5e5e5; "
+                "selection-color: #000000; }"
+            )
+            self._apply_light_popup_palette(
+                view,
+                highlight="#e5e5e5",
+                highlighted_text="#000000",
+            )
+            self._apply_light_popup_palette(
+                view.viewport(),
+                highlight="#e5e5e5",
+                highlighted_text="#000000",
+            )
+            view.setItemDelegate(_ReadablePopupDelegate(view))
+
+        calendar = self.birth_date_input.calendarWidget()
+        calendar.setLocale(QLocale("es_ES"))
+        calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
+        weekend_format = QTextCharFormat()
+        weekend_format.setForeground(QBrush(QColor("#000000")))
+        calendar.setWeekdayTextFormat(Qt.DayOfWeek.Saturday, weekend_format)
+        calendar.setWeekdayTextFormat(Qt.DayOfWeek.Sunday, weekend_format)
+        calendar.setStyleSheet(
+            "QCalendarWidget, QCalendarWidget QWidget { "
+            "background-color: #ffffff; color: #000000; } "
+            "QCalendarWidget QToolButton { "
+            "background-color: #ffffff; color: #000000; border: 0; } "
+            "QCalendarWidget QMenu { "
+            "background-color: #ffffff; color: #000000; } "
+            "QCalendarWidget QAbstractItemView { "
+            "background-color: #ffffff; color: #000000; "
+            "selection-background-color: #181818; "
+            "selection-color: #ffffff; }"
+        )
+        self._apply_light_popup_palette(calendar)
+        for child in calendar.findChildren(QWidget):
+            if isinstance(
+                child,
+                (QAbstractItemView, QMenu, QToolButton, QSpinBox),
+            ):
+                self._apply_light_popup_palette(child)
+                if isinstance(child, QAbstractItemView):
+                    self._apply_light_popup_palette(child.viewport())
+
+    @staticmethod
+    def _apply_light_popup_palette(
+        widget: QWidget,
+        highlight: str = "#181818",
+        highlighted_text: str = "#ffffff",
+    ) -> None:
+        palette = widget.palette()
+        colors = {
+            QPalette.ColorRole.Window: "#ffffff",
+            QPalette.ColorRole.Base: "#ffffff",
+            QPalette.ColorRole.AlternateBase: "#ffffff",
+            QPalette.ColorRole.Button: "#ffffff",
+            QPalette.ColorRole.WindowText: "#000000",
+            QPalette.ColorRole.Text: "#000000",
+            QPalette.ColorRole.ButtonText: "#000000",
+            QPalette.ColorRole.Highlight: highlight,
+            QPalette.ColorRole.HighlightedText: highlighted_text,
+            QPalette.ColorRole.Link: "#000000",
+            QPalette.ColorRole.LinkVisited: "#000000",
+        }
+        for role, color in colors.items():
+            palette.setColor(role, QColor(color))
+        widget.setPalette(palette)
+        widget.setAutoFillBackground(True)
+
+    def _action_row(self, *buttons: QPushButton) -> QBoxLayout:
+        row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        row.setSpacing(12)
+        for button in buttons:
+            row.addWidget(button)
+        self.action_layouts.append(row)
+        return row
 
     def _logo_widget(self) -> QSvgWidget:
         logo = QSvgWidget(str(Path(__file__).with_name("logo.svg")))
@@ -389,6 +574,12 @@ class MainWindow(QMainWindow):
         )
         for form in self.form_layouts:
             form.setRowWrapPolicy(row_policy)
+        for action_layout in self.action_layouts:
+            action_layout.setDirection(
+                QBoxLayout.Direction.TopToBottom
+                if compact
+                else QBoxLayout.Direction.LeftToRight
+            )
         self.metrics_layout.setDirection(
             QBoxLayout.Direction.TopToBottom
             if width < 560
@@ -450,6 +641,7 @@ class MainWindow(QMainWindow):
 
     def _start_measurement(self) -> None:
         self.measure_button.setEnabled(False)
+        self.measure_button.setText("Midiendo…")
         self.measure_continue.setEnabled(False)
         self.measurement_status.setText("Tomando mediciones…")
 
@@ -462,6 +654,7 @@ class MainWindow(QMainWindow):
     def _measurement_succeeded(self, weight: float, height: float) -> None:
         self.measurement_task = None
         self.measure_button.setEnabled(True)
+        self.measure_button.setText("Volver a medir")
         try:
             weight = validate_weight(weight)
             height = validate_height(height)
@@ -474,7 +667,10 @@ class MainWindow(QMainWindow):
         self.weight_label.setText(f"Peso\n{weight:.2f} kg")
         self.height_label.setText(f"Estatura\n{height:.1f} cm")
         if self.settings.mode == "simulation":
-            self.measurement_status.setText("Valores simulados para demostración.")
+            self.measurement_status.setText(
+                "Valores simulados para demostración. "
+                "Puedes volver a medir cuando quieras."
+            )
         else:
             self.measurement_status.setText("Mediciones recibidas del controlador.")
         self.measure_continue.setEnabled(True)
@@ -482,6 +678,7 @@ class MainWindow(QMainWindow):
     def _measurement_failed(self, message: str) -> None:
         self.measurement_task = None
         self.measure_button.setEnabled(True)
+        self.measure_button.setText("Intentar de nuevo")
         self.measurements = None
         self.measurement_status.setText(
             f"No se pudo completar la medición: {message}"
@@ -600,6 +797,7 @@ class MainWindow(QMainWindow):
         self.current_evaluation = None
         self.identifier_input.clear()
         self.birth_date_input.setDate(QDate.currentDate())
+        self.measure_button.setText("Tomar mediciones")
         self.measure_continue.setEnabled(False)
         self.export_pdf_button.setEnabled(False)
         self.measurement_status.clear()
