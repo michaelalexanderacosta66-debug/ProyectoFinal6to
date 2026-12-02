@@ -70,7 +70,33 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
     QTest.mouseClick(window.show_results_button, Qt.MouseButton.LeftButton)
 
     assert window.pages.currentIndex() == 4
-    assert "IMC:" in window.result_summary.text()
+    assert "Interpretación orientativa:" in window.result_summary.text()
+    assert window.result_metric_values["bmi"].accessibleName().startswith(
+        "IMC informativo:"
+    )
+    QTest.qWait(950)
+    assert (
+        window.result_metric_values["weight"].text()
+        == f"{window.current_evaluation.measurements.weight_kg:.1f} kg"
+    )
+    assert (
+        window.result_metric_values["height"].text()
+        == f"{window.current_evaluation.measurements.height_cm:.1f} cm"
+    )
+    assert (
+        window.result_metric_values["bmi"].text()
+        == f"{window.current_evaluation.bmi:.1f}"
+    )
+    assert window.result_recommendations.count() == len(
+        window.current_evaluation.wellness_plan
+    )
+    assert window.recommendation_counter.text().startswith("SUGERENCIA 01 DE")
+    window.result_recommendations.setCurrentIndex(1)
+    assert window.recommendation_counter.text().startswith("SUGERENCIA 02 DE")
+    QTest.mouseClick(window.bmi_details_button, Qt.MouseButton.LeftButton)
+    assert window.bmi_details.isVisible()
+    QTest.mouseClick(window.bmi_details_button, Qt.MouseButton.LeftButton)
+    assert not window.bmi_details.isVisible()
     assert database.count_for("DEMO-ESTUDIANTE-01") == 1
     assert window.export_pdf_button.isEnabled()
 
@@ -83,6 +109,14 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
 
     QTest.mouseClick(window.results_back, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 3
+    window.pages.setCurrentIndex(4)
+    QTest.mouseClick(window.restart_button, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 0
+    assert window.result_recommendations.count() == 0
+    assert all(
+        value.text() == "—"
+        for value in window.result_metric_values.values()
+    )
     window.close()
 
 
@@ -124,6 +158,10 @@ def test_window_layout_adapts_to_small_and_large_sizes(qt_app, tmp_path):
 
     assert window.metrics_layout.direction() == QBoxLayout.Direction.TopToBottom
     assert (
+        window.result_metrics_layout.direction()
+        == QBoxLayout.Direction.TopToBottom
+    )
+    assert (
         window.identification_form.rowWrapPolicy()
         == QFormLayout.RowWrapPolicy.WrapAllRows
     )
@@ -149,6 +187,10 @@ def test_window_layout_adapts_to_small_and_large_sizes(qt_app, tmp_path):
     qt_app.processEvents()
 
     assert window.metrics_layout.direction() == QBoxLayout.Direction.LeftToRight
+    assert (
+        window.result_metrics_layout.direction()
+        == QBoxLayout.Direction.LeftToRight
+    )
     assert (
         window.identification_form.rowWrapPolicy()
         == QFormLayout.RowWrapPolicy.DontWrapRows

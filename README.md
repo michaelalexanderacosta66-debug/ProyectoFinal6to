@@ -24,6 +24,7 @@ La tipografía Roobert no se incluye en el repositorio; la aplicación de escrit
 - Para menores de 18 años, evita categorías adultas y advierte que hace falta una referencia de crecimiento apropiada.
 - Recoge hábitos de movimiento, alimentación, hidratación, descanso, pausas y apoyo; los antecedentes familiares son opcionales.
 - Prepara una guía flexible y personalizada; no prescribe dietas, tratamientos ni puntuaciones de riesgo.
+- Presenta las mediciones en tarjetas animadas, explica el IMC de forma desplegable y permite explorar las sugerencias con un indicador de avance.
 - Exporta un informe PDF local con resumen y tarjetas de sugerencias, sin incluir código de estudiante ni fecha de nacimiento.
 - Guarda evaluaciones localmente en SQLite y migra el historial anterior sin borrar sus datos.
 - Deja una capa serial preparada para futuras pruebas con un controlador físico.

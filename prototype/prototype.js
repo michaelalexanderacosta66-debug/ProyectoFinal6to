@@ -21,6 +21,10 @@ const stepProgress = document.getElementById("step-progress");
 const stepStatus = document.getElementById("step-status");
 const stepTrack = document.getElementById("step-track");
 const stepProgressFill = document.getElementById("step-progress-fill");
+const metricAnimationFrames = new Map();
+const reducedMotionPreference = window.matchMedia(
+  "(prefers-reduced-motion: reduce)",
+);
 
 function showScreen(screenId) {
   screens.forEach((screen) => {
@@ -39,7 +43,10 @@ function showScreen(screenId) {
   }
   stepAnnouncement.textContent =
     step > 0 ? `${heading}, paso ${step} de 4` : heading;
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({
+    top: 0,
+    behavior: reducedMotionPreference.matches ? "auto" : "smooth",
+  });
 }
 
 function ageAt(birthDate, today = new Date()) {
@@ -63,6 +70,100 @@ function bmiInterpretation(bmi, age) {
   if (bmi < 25) return "Rango de referencia";
   if (bmi < 30) return "Sobrepeso";
   return "Obesidad";
+}
+
+function animateMetric(elementId, metricTitle, target, unit) {
+  const element = document.getElementById(elementId);
+  const previousFrame = metricAnimationFrames.get(elementId);
+  if (previousFrame !== undefined) cancelAnimationFrame(previousFrame);
+
+  const finalValue = `${target.toFixed(1)}${unit ? ` ${unit}` : ""}`;
+  element.setAttribute("aria-label", `${metricTitle}: ${finalValue}`);
+  const renderValue = (value) => {
+    element.textContent = `${value.toFixed(1)}${unit ? ` ${unit}` : ""}`;
+  };
+  if (reducedMotionPreference.matches) {
+    renderValue(target);
+    return;
+  }
+
+  const startedAt = performance.now();
+  const duration = 900;
+  const update = (timestamp) => {
+    const progress = Math.min((timestamp - startedAt) / duration, 1);
+    const easedProgress = 1 - (1 - progress) ** 3;
+    renderValue(target * easedProgress);
+    if (progress < 1) {
+      metricAnimationFrames.set(
+        elementId,
+        requestAnimationFrame(update),
+      );
+    } else {
+      metricAnimationFrames.delete(elementId);
+    }
+  };
+  metricAnimationFrames.set(elementId, requestAnimationFrame(update));
+}
+
+function renderWellnessPlan(recommendations) {
+  const planList = document.getElementById("wellness-plan");
+  const counter = document.getElementById("plan-counter");
+  const progress = document.getElementById("plan-progress");
+  const progressFill = document.getElementById("plan-progress-fill");
+  const total = recommendations.length;
+
+  function updateProgress(index) {
+    const current = index + 1;
+    const focus = recommendations[index].focus.toLocaleUpperCase("es");
+    counter.textContent =
+      `SUGERENCIA ${String(current).padStart(2, "0")} DE ` +
+      `${String(total).padStart(2, "0")} · ${focus}`;
+    progress.setAttribute("aria-valuemax", String(total));
+    progress.setAttribute("aria-valuenow", String(current));
+    progress.setAttribute(
+      "aria-valuetext",
+      `Sugerencia ${current} de ${total}: ${recommendations[index].focus}`,
+    );
+    progressFill.style.transform = `scaleX(${current / total})`;
+  }
+
+  const cards = recommendations.map((entry, index) => {
+    const card = document.createElement("details");
+    card.className = "plan-card";
+    card.dataset.planIndex = String(index);
+    card.open = index === 0;
+
+    const summary = document.createElement("summary");
+    const focus = document.createElement("span");
+    focus.className = "plan-focus";
+    focus.textContent = entry.focus;
+    const heading = document.createElement("strong");
+    heading.textContent = entry.title;
+    summary.append(focus, heading);
+
+    const action = document.createElement("p");
+    action.textContent = entry.action;
+    const cadence = document.createElement("p");
+    cadence.className = "plan-cadence";
+    cadence.textContent = entry.cadence;
+
+    card.addEventListener("toggle", () => {
+      if (card.open) updateProgress(index);
+    });
+    card.append(summary, action, cadence);
+    return card;
+  });
+
+  planList.replaceChildren(...cards);
+  if (total > 0) {
+    updateProgress(0);
+  } else {
+    counter.textContent = "No hay sugerencias disponibles.";
+    progress.setAttribute("aria-valuemax", "1");
+    progress.setAttribute("aria-valuenow", "0");
+    progress.removeAttribute("aria-valuetext");
+    progressFill.style.transform = "scaleX(0)";
+  }
 }
 
 function makeWellnessPlan(answers, age) {
@@ -283,7 +384,9 @@ document
 document.getElementById("measure-button").addEventListener("click", () => {
   state.weightKg = Number((52 + Math.random() * 36).toFixed(1));
   state.heightCm = Number((150 + Math.random() * 34).toFixed(1));
-  const metricCards = document.querySelectorAll(".metric");
+  const metricCards = document.querySelectorAll(
+    ".measurement-metrics .metric",
+  );
   metricCards.forEach((card) => {
     card.classList.remove("is-ready");
     requestAnimationFrame(() => card.classList.add("is-ready"));
@@ -306,14 +409,23 @@ document
     const bmi = state.weightKg / (state.heightCm / 100) ** 2;
     const roundedBmi = Number(bmi.toFixed(1));
     const interpretation = bmiInterpretation(roundedBmi, age);
-    const summary = [
-      `Peso: ${state.weightKg.toFixed(1)} kg`,
-      `Estatura: ${state.heightCm.toFixed(1)} cm`,
-      `IMC: ${roundedBmi.toFixed(1)}`,
-      interpretation,
-    ];
+    const interpretationSentence = interpretation.endsWith(".")
+      ? interpretation
+      : `${interpretation}.`;
     document.getElementById("result-summary").textContent =
-      summary.join("\n");
+      `Interpretación orientativa: ${interpretationSentence} ` +
+      "Las sugerencias son generales y no constituyen un diagnóstico.";
+    document.getElementById("bmi-explanation").textContent =
+      "El IMC relaciona peso y estatura; no mide por sí solo tu salud ni " +
+      "es un diagnóstico. Para menores de 18 años se utilizan tablas de " +
+      "crecimiento por edad y sexo.";
+    document.querySelectorAll(".result-metric").forEach((card) => {
+      card.classList.remove("is-ready");
+      requestAnimationFrame(() => card.classList.add("is-ready"));
+    });
+    animateMetric("result-weight", "Peso", state.weightKg, "kg");
+    animateMetric("result-height", "Estatura", state.heightCm, "cm");
+    animateMetric("result-bmi", "IMC informativo", roundedBmi, "");
     const answers = {
       activityFrequency: document.getElementById("activity-frequency").value,
       movementPreference: document.getElementById("movement-preference").value,
@@ -327,22 +439,7 @@ document
       stressSupport: document.getElementById("stress-support").value,
       familyHistory: document.getElementById("family-history").value,
     };
-    const plan = document.getElementById("wellness-plan");
-    plan.replaceChildren(
-      ...makeWellnessPlan(answers, age).map((entry) => {
-        const card = document.createElement("article");
-        card.className = "plan-card";
-        const heading = document.createElement("h4");
-        heading.textContent = `${entry.focus} · ${entry.title}`;
-        const action = document.createElement("p");
-        action.textContent = entry.action;
-        const cadence = document.createElement("p");
-        cadence.className = "plan-cadence";
-        cadence.textContent = entry.cadence;
-        card.append(heading, action, cadence);
-        return card;
-      }),
-    );
+    renderWellnessPlan(makeWellnessPlan(answers, age));
     showScreen("resultados");
   });
 
@@ -351,6 +448,10 @@ document.getElementById("print-plan").addEventListener("click", () => {
 });
 
 document.getElementById("restart-button").addEventListener("click", () => {
+  for (const frame of metricAnimationFrames.values()) {
+    cancelAnimationFrame(frame);
+  }
+  metricAnimationFrames.clear();
   document.getElementById("identification-form").reset();
   document.getElementById("questionnaire-form").reset();
   document.getElementById("student-code").value = "DEMO-ESTUDIANTE-01";
@@ -358,6 +459,20 @@ document.getElementById("restart-button").addEventListener("click", () => {
   document.getElementById("height-value").textContent = "—";
   document.getElementById("measurement-status").textContent = "";
   document.getElementById("measure-continue").disabled = true;
+  document.getElementById("result-summary").textContent = "";
+  document.getElementById("result-weight").textContent = "";
+  document.getElementById("result-height").textContent = "";
+  document.getElementById("result-bmi").textContent = "";
+  document.querySelectorAll(".result-metric").forEach((card) => {
+    card.classList.remove("is-ready");
+  });
+  document.getElementById("plan-counter").textContent =
+    "Abre una sugerencia para explorarla.";
+  document.getElementById("plan-progress").setAttribute("aria-valuemax", "1");
+  document.getElementById("plan-progress").setAttribute("aria-valuenow", "0");
+  document.getElementById("plan-progress").removeAttribute("aria-valuetext");
+  document.getElementById("plan-progress-fill").style.transform = "scaleX(0)";
+  document.getElementById("wellness-plan").replaceChildren();
   state.weightKg = null;
   state.heightCm = null;
   state.birthDate = null;

@@ -2,7 +2,15 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QLocale, QModelIndex, Qt, QThreadPool
+from PySide6.QtCore import (
+    QDate,
+    QEasingCurve,
+    QLocale,
+    QModelIndex,
+    Qt,
+    QThreadPool,
+    QVariantAnimation,
+)
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -37,6 +45,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QStyledItemDelegate,
     QToolButton,
+    QToolBox,
     QVBoxLayout,
     QWidget,
 )
@@ -44,7 +53,7 @@ from PySide6.QtWidgets import (
 from config.settings import Settings
 from core.evaluation import create_evaluation
 from core.health import validate_height, validate_weight
-from core.models import Evaluation, Measurements, Student
+from core.models import Evaluation, Measurements, PlanItem, Student
 from core.questionnaire import WELLNESS_QUESTIONS, WellnessAnswers
 from db.database import EvaluationDatabase
 from hardware.serial_sensors import (
@@ -113,6 +122,7 @@ class MainWindow(QMainWindow):
         self.student: Student | None = None
         self.measurement_task: MeasurementTask | None = None
         self.current_evaluation: Evaluation | None = None
+        self.metric_animations: list[QVariantAnimation] = []
 
         if self.settings.mode == "hardware":
             controller = SerialSensor(
@@ -339,12 +349,53 @@ class MainWindow(QMainWindow):
 
     def _build_results_page(self) -> QWidget:
         page, layout = self._new_page("Tu orientación")
+        layout.addWidget(QLabel("Tus mediciones"))
+        self.result_metrics_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.result_metrics_layout.setSpacing(12)
+        self.result_metric_cards: list[QWidget] = []
+        self.result_metric_values: dict[str, QLabel] = {}
+        for key, title in (
+            ("weight", "Peso"),
+            ("height", "Estatura"),
+            ("bmi", "IMC informativo"),
+        ):
+            card, value = self._result_metric_card(title)
+            self.result_metric_cards.append(card)
+            self.result_metric_values[key] = value
+            self.result_metrics_layout.addWidget(card, 1)
+        layout.addLayout(self.result_metrics_layout)
+
         self.result_summary = QLabel()
         self.result_summary.setWordWrap(True)
+        self.result_summary.setObjectName("muted")
         layout.addWidget(self.result_summary)
-        layout.addWidget(QLabel("Sugerencias para tu día a día"))
-        self.result_recommendations = QLabel()
-        self.result_recommendations.setWordWrap(True)
+        self.bmi_details_button = self._button(
+            "¿Qué significa este dato?",
+            self._toggle_bmi_details,
+            "textButton",
+        )
+        self.bmi_details_button.setCheckable(True)
+        layout.addWidget(self.bmi_details_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.bmi_details = QLabel()
+        self.bmi_details.setObjectName("muted")
+        self.bmi_details.setWordWrap(True)
+        self.bmi_details.hide()
+        layout.addWidget(self.bmi_details)
+
+        layout.addWidget(QLabel("Explora tus sugerencias"))
+        self.recommendation_counter = QLabel()
+        self.recommendation_counter.setObjectName("eyebrow")
+        layout.addWidget(self.recommendation_counter)
+        self.recommendation_progress = QProgressBar()
+        self.recommendation_progress.setObjectName("planProgress")
+        self.recommendation_progress.setTextVisible(False)
+        self.recommendation_progress.setFixedHeight(4)
+        layout.addWidget(self.recommendation_progress)
+        self.result_recommendations = QToolBox()
+        self.result_recommendations.setObjectName("recommendationExplorer")
+        self.result_recommendations.currentChanged.connect(
+            self._update_recommendation_progress
+        )
         layout.addWidget(self.result_recommendations)
         notice = QLabel(
             "Esta orientación no es un diagnóstico y no sustituye "
@@ -378,6 +429,24 @@ class MainWindow(QMainWindow):
             )
         )
         return page
+
+    @staticmethod
+    def _result_metric_card(title: str) -> tuple[QWidget, QLabel]:
+        card = QWidget()
+        card.setObjectName("resultMetric")
+        card.setMinimumHeight(112)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 14, 16, 14)
+        card_layout.setSpacing(8)
+
+        caption = QLabel(title.upper())
+        caption.setObjectName("metricCaption")
+        value = QLabel("—")
+        value.setObjectName("metricValue")
+        card_layout.addWidget(caption)
+        card_layout.addWidget(value)
+        card_layout.addStretch()
+        return card, value
 
     def _new_page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
         scroll = QScrollArea()
@@ -585,6 +654,11 @@ class MainWindow(QMainWindow):
             if width < 560
             else QBoxLayout.Direction.LeftToRight
         )
+        self.result_metrics_layout.setDirection(
+            QBoxLayout.Direction.TopToBottom
+            if width < 560
+            else QBoxLayout.Direction.LeftToRight
+        )
         metric_font_size = 14 if width < 520 else 20
         metric_padding = 12 if width < 520 else 18
         metric_height = 88 if width < 520 else 110
@@ -733,29 +807,122 @@ class MainWindow(QMainWindow):
             return
 
         self.result_summary.setText(
-            f"Peso: {evaluation.measurements.weight_kg:.2f} kg\n"
-            f"Estatura: {evaluation.measurements.height_cm:.1f} cm\n"
-            f"IMC: {evaluation.bmi:.1f}\n"
-            f"{evaluation.bmi_interpretation}\n\n"
+            f"Interpretación orientativa: {evaluation.bmi_interpretation}\n"
             f"Evaluaciones anteriores: {previous_count}"
         )
-        self.result_recommendations.setText(
-            "<ol>"
-            + "".join(
-                "<li>"
-                f"<b>{item.focus}: {item.title}</b><br>"
-                f"{item.action}<br>"
-                f"<span style='color:#555555'>{item.cadence}</span>"
-                "</li>"
-                for item in evaluation.wellness_plan
-            )
-            + "</ol>"
+        self.bmi_details.setText(
+            "El IMC relaciona el peso con la estatura. Es un dato informativo, "
+            "no un diagnóstico ni una evaluación completa de la salud. "
+            "En menores de 18 años se interpreta con tablas de crecimiento "
+            "por edad y sexo."
         )
-        self.result_recommendations.setTextFormat(Qt.TextFormat.RichText)
+        self.bmi_details_button.setChecked(False)
+        self._toggle_bmi_details(False)
+        for animation in self.metric_animations:
+            animation.stop()
+        self.metric_animations.clear()
+        for key, value, unit in (
+            ("weight", evaluation.measurements.weight_kg, "kg"),
+            ("height", evaluation.measurements.height_cm, "cm"),
+            ("bmi", evaluation.bmi, ""),
+        ):
+            self._animate_result_metric(key, value, unit)
+        self._populate_recommendation_explorer(evaluation.wellness_plan)
         self.current_evaluation = evaluation
         self.export_pdf_button.setEnabled(True)
         self.questionnaire_error.clear()
         self.pages.setCurrentIndex(4)
+
+    def _animate_result_metric(self, key: str, target: float, unit: str) -> None:
+        label = self.result_metric_values[key]
+        metric_title = {
+            "weight": "Peso",
+            "height": "Estatura",
+            "bmi": "IMC informativo",
+        }[key]
+        label.setAccessibleName(
+            f"{metric_title}: {target:.1f} {unit}".strip()
+        )
+        animation = QVariantAnimation(self)
+        animation.setDuration(900)
+        animation.setStartValue(0.0)
+        animation.setEndValue(target)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def update_value(value: float) -> None:
+            text = f"{value:.1f}"
+            if unit:
+                text += f" {unit}"
+            label.setText(text)
+
+        animation.valueChanged.connect(update_value)
+        self.metric_animations.append(animation)
+        animation.start()
+
+    def _populate_recommendation_explorer(
+        self,
+        recommendations: tuple[PlanItem, ...],
+    ) -> None:
+        self._clear_recommendation_explorer()
+
+        for index, item in enumerate(recommendations, start=1):
+            page = QWidget()
+            page_layout = QVBoxLayout(page)
+            page_layout.setContentsMargins(16, 16, 16, 16)
+            page_layout.setSpacing(10)
+
+            focus = QLabel(item.focus.upper())
+            focus.setObjectName("eyebrow")
+            title = QLabel(item.title)
+            title.setObjectName("planTitle")
+            title.setWordWrap(True)
+            action = QLabel(item.action)
+            action.setWordWrap(True)
+            cadence = QLabel(item.cadence)
+            cadence.setObjectName("muted")
+            cadence.setWordWrap(True)
+            page_layout.addWidget(focus)
+            page_layout.addWidget(title)
+            page_layout.addWidget(action)
+            page_layout.addWidget(cadence)
+            page_layout.addStretch()
+            self.result_recommendations.addItem(
+                page,
+                f"{index:02d} · {item.focus}",
+            )
+
+        self.result_recommendations.setCurrentIndex(0)
+        self._update_recommendation_progress(0)
+
+    def _clear_recommendation_explorer(self) -> None:
+        while self.result_recommendations.count():
+            page = self.result_recommendations.widget(0)
+            self.result_recommendations.removeItem(0)
+            if page is not None:
+                page.deleteLater()
+
+    def _update_recommendation_progress(self, index: int) -> None:
+        total = self.result_recommendations.count()
+        self.recommendation_progress.setRange(0, max(total, 1))
+        if total == 0 or index < 0:
+            self.recommendation_counter.setText("No hay sugerencias disponibles.")
+            self.recommendation_progress.setValue(0)
+            return
+
+        label = self.result_recommendations.itemText(index).split(" · ", 1)[-1]
+        self.recommendation_counter.setText(
+            f"SUGERENCIA {index + 1:02d} DE {total:02d} · {label.upper()}"
+        )
+        self.recommendation_progress.setAccessibleName(
+            f"Sugerencia {index + 1} de {total}"
+        )
+        self.recommendation_progress.setValue(index + 1)
+
+    def _toggle_bmi_details(self, expanded: bool) -> None:
+        self.bmi_details.setVisible(expanded)
+        self.bmi_details_button.setText(
+            "Ocultar explicación" if expanded else "¿Qué significa este dato?"
+        )
 
     def _export_pdf(self) -> None:
         if self.current_evaluation is None:
@@ -792,6 +959,9 @@ class MainWindow(QMainWindow):
         )
 
     def _reset_flow(self) -> None:
+        for animation in self.metric_animations:
+            animation.stop()
+        self.metric_animations.clear()
         self.student = None
         self.measurements = None
         self.current_evaluation = None
@@ -812,5 +982,12 @@ class MainWindow(QMainWindow):
         if self.identifier_reader is not None:
             self.identifier_input.setText(self.identifier_reader.read_identifier())
         self.result_summary.clear()
-        self.result_recommendations.clear()
+        for value in self.result_metric_values.values():
+            value.setText("—")
+            value.setAccessibleName("")
+        self.bmi_details_button.setChecked(False)
+        self._toggle_bmi_details(False)
+        self.bmi_details.clear()
+        self._clear_recommendation_explorer()
+        self._update_recommendation_progress(-1)
         self.pages.setCurrentIndex(0)

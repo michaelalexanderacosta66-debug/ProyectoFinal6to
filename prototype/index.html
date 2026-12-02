@@ -97,7 +97,7 @@
         <p class="lede">
           Simula una lectura para continuar. Estos valores no provienen de sensores.
         </p>
-        <div class="metrics" aria-live="polite">
+        <div class="metrics measurement-metrics" aria-live="polite">
           <article class="metric">
             <p>Peso</p>
             <strong id="weight-value">—</strong>
@@ -233,9 +233,45 @@
       >
         <p class="eyebrow">PASO 04 · RESULTADOS</p>
         <h2 id="results-title">Tu orientación</h2>
-        <p id="result-summary" class="result-summary"></p>
-        <h3>Ideas para tu semana</h3>
-        <div id="wellness-plan" class="plan-list"></div>
+        <p id="result-summary" class="result-summary" role="status" aria-live="polite"></p>
+        <div class="metrics result-metrics" aria-label="Resumen de mediciones">
+          <article class="metric result-metric">
+            <p>Peso</p>
+            <strong id="result-weight" aria-label="Peso"></strong>
+          </article>
+          <article class="metric result-metric">
+            <p>Estatura</p>
+            <strong id="result-height" aria-label="Estatura"></strong>
+          </article>
+          <article class="metric result-metric">
+            <p>IMC informativo</p>
+            <strong id="result-bmi" aria-label="IMC informativo"></strong>
+          </article>
+        </div>
+        <details class="metric-note">
+          <summary>¿Qué significa el IMC?</summary>
+          <p id="bmi-explanation"></p>
+        </details>
+        <h3>Explora tus sugerencias</h3>
+        <p id="plan-counter" class="plan-counter" role="status" aria-live="polite">
+          Abre una sugerencia para explorarla.
+        </p>
+        <div
+          id="plan-progress"
+          class="plan-track"
+          role="progressbar"
+          aria-label="Progreso de sugerencias"
+          aria-valuemin="0"
+          aria-valuemax="1"
+          aria-valuenow="0"
+        >
+          <span id="plan-progress-fill"></span>
+        </div>
+        <div
+          id="wellness-plan"
+          class="plan-list"
+          aria-label="Sugerencias personalizadas"
+        ></div>
         <p class="disclaimer">
           Este plan es educativo, opcional y no es una dieta, tratamiento,
           puntuación clínica ni diagnóstico. Si tienes una inquietud de salud,

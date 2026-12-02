@@ -278,6 +278,11 @@ select {
   margin: 36px 0 18px;
 }
 
+.result-metrics {
+  max-width: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .metric {
   min-height: 130px;
   padding: 22px;
@@ -299,32 +304,99 @@ select {
   animation: reading-reveal 800ms var(--ease-editorial);
 }
 
+.result-metric:nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.result-metric:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.result-metric {
+  animation-fill-mode: both;
+}
+
+.metric-note {
+  max-width: 700px;
+  border-bottom: 1px solid var(--color-ash-mist);
+}
+
+.metric-note summary {
+  width: fit-content;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.metric-note p {
+  max-width: 700px;
+  margin: 0 0 16px;
+  color: var(--color-inkstone);
+  line-height: 1.5;
+}
+
 .plan-list {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   max-width: 760px;
 }
 
 .plan-card {
-  padding: 18px;
+  padding: 0;
   border: 1px solid var(--color-obsidian);
   background: #f7f7f7;
   break-inside: avoid;
 }
 
-.plan-card h4 {
-  margin: 0 0 10px;
+.plan-card[open] {
+  background: var(--color-paper);
+}
+
+.plan-card > summary {
+  display: grid;
+  grid-template-columns: minmax(112px, 0.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 66px;
+  padding: 14px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.plan-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan-card > summary::after {
+  content: "+";
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.plan-card[open] > summary::after {
+  content: "−";
+}
+
+.plan-card > summary strong {
+  padding-right: 20px;
   font-size: 17px;
   font-weight: 400;
 }
 
-.plan-card p {
-  margin: 0;
+.plan-focus {
+  color: var(--color-felt-gray);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.plan-card > p {
+  margin: 0 18px 12px;
   line-height: 1.5;
 }
 
 .plan-card .plan-cadence {
-  margin-top: 10px;
+  padding-bottom: 8px;
   color: var(--color-felt-gray);
   font-size: 13px;
 }
@@ -341,8 +413,34 @@ select {
 }
 
 .result-summary {
-  white-space: pre-line;
+  max-width: 760px;
   line-height: 1.7;
+}
+
+.plan-counter {
+  max-width: 760px;
+  margin: 22px 0 8px;
+  color: var(--color-felt-gray);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.plan-track {
+  max-width: 760px;
+  height: 3px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  background: #d5d5d5;
+}
+
+.plan-track span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-obsidian);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 800ms var(--ease-editorial);
 }
 
 .privacy-note {
@@ -426,8 +524,32 @@ select {
     gap: 8px;
   }
 
+  .result-metrics {
+    grid-template-columns: 1fr;
+  }
+
   .metric {
     padding: 14px;
+  }
+
+  .result-metric {
+    min-height: 98px;
+  }
+
+  .plan-card > summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .plan-card > summary strong {
+    grid-column: 1;
+    grid-row: 2;
+    padding-right: 0;
+  }
+
+  .plan-card > summary::after {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 
@@ -475,5 +597,9 @@ select {
 
   .plan-card {
     break-inside: avoid;
+  }
+
+  .plan-card:not([open]) > :not(summary) {
+    display: block !important;
   }
 }
