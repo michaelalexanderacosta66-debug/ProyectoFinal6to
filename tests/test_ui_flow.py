@@ -91,7 +91,17 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
         window.current_evaluation.wellness_plan
     )
     assert window.recommendation_counter.text().startswith("SUGERENCIA 01 DE")
-    window.result_recommendations.setCurrentIndex(1)
+    assert len(window.recommendation_buttons) == (
+        window.result_recommendations.count()
+    )
+    for button in window.recommendation_buttons:
+        assert button.height() >= button.fontMetrics().height() + 24
+        assert button.accessibleName().startswith("Sugerencia ")
+        assert button.text()
+    window.recommendation_buttons[1].click()
+    assert window.result_recommendations.currentIndex() == 1
+    assert window.recommendation_buttons[1].isChecked()
+    assert not window.recommendation_buttons[0].isChecked()
     assert window.recommendation_counter.text().startswith("SUGERENCIA 02 DE")
     QTest.mouseClick(window.bmi_details_button, Qt.MouseButton.LeftButton)
     assert window.bmi_details.isVisible()
@@ -110,7 +120,7 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
     QTest.mouseClick(window.results_back, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 3
     window.pages.setCurrentIndex(4)
-    QTest.mouseClick(window.restart_button, Qt.MouseButton.LeftButton)
+    window.restart_button.click()
     assert window.pages.currentIndex() == 0
     assert window.result_recommendations.count() == 0
     assert all(

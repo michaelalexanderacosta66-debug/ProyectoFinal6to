@@ -158,21 +158,39 @@ QProgressBar#planProgress::chunk {
     background: #000000;
 }
 
-QToolBox#recommendationExplorer {
+QWidget#recommendationExplorer {
     background: #ffffff;
-    border: 0;
 }
 
-QToolBox#recommendationExplorer::tab {
+QWidget#recommendationExplorer QWidget#recommendationTabs {
+    background: transparent;
+}
+
+QPushButton#recommendationTab {
     background: #f1f1f1;
     color: #000000;
     border: 1px solid #000000;
-    padding: 10px 12px;
+    border-radius: 0;
+    padding: 11px 16px;
+    text-align: left;
 }
 
-QToolBox#recommendationExplorer::tab:selected {
+QPushButton#recommendationTab:hover {
+    background: #e5e5e5;
+}
+
+QPushButton#recommendationTab:checked {
     background: #ffffff;
     font-weight: 600;
+}
+
+QPushButton#recommendationTab:focus {
+    border: 2px solid #000000;
+}
+
+QStackedWidget#recommendationExplorer {
+    background: #ffffff;
+    border: 1px solid #000000;
 }
 
 QLabel#planTitle {
@@ -228,6 +246,22 @@ QPushButton#pillLight:hover {
     letter-spacing: 1px;
 }
 
+QPushButton#pillDark:pressed,
+QPushButton#pillLight:pressed {
+    background: #f1f1f1;
+}
+
+QPushButton#pillDark:focus,
+QPushButton#pillLight:focus {
+    border-width: 2px;
+}
+
+QLineEdit:focus,
+QDateEdit:focus,
+QComboBox:focus {
+    border: 2px solid #000000;
+}
+
 QPushButton:disabled {
     color: #9a9a9a;
     border-color: #9a9a9a;
@@ -243,6 +277,33 @@ QLabel#metric {
 QScrollArea,
 QScrollArea QWidget {
     background: transparent;
+}
+
+QScrollBar:vertical {
+    width: 8px;
+    background: #ffffff;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 32px;
+    background: #9a9a9a;
+    border: 0;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #636363;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+    border: 0;
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: #ffffff;
 }
 
 QLabel#statusError {

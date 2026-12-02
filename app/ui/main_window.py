@@ -45,7 +45,6 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QStyledItemDelegate,
     QToolButton,
-    QToolBox,
     QVBoxLayout,
     QWidget,
 )
@@ -391,12 +390,25 @@ class MainWindow(QMainWindow):
         self.recommendation_progress.setTextVisible(False)
         self.recommendation_progress.setFixedHeight(4)
         layout.addWidget(self.recommendation_progress)
-        self.result_recommendations = QToolBox()
+        self.recommendation_explorer = QWidget()
+        self.recommendation_explorer.setObjectName("recommendationExplorer")
+        explorer_layout = QVBoxLayout(self.recommendation_explorer)
+        explorer_layout.setContentsMargins(0, 0, 0, 0)
+        explorer_layout.setSpacing(8)
+        self.recommendation_tabs = QWidget()
+        self.recommendation_tabs.setObjectName("recommendationTabs")
+        self.recommendation_tabs_layout = QVBoxLayout(self.recommendation_tabs)
+        self.recommendation_tabs_layout.setContentsMargins(0, 0, 0, 0)
+        self.recommendation_tabs_layout.setSpacing(8)
+        explorer_layout.addWidget(self.recommendation_tabs)
+        self.result_recommendations = QStackedWidget()
         self.result_recommendations.setObjectName("recommendationExplorer")
         self.result_recommendations.currentChanged.connect(
-            self._update_recommendation_progress
+            self._on_recommendation_changed
         )
-        layout.addWidget(self.result_recommendations)
+        self.recommendation_buttons: list[QPushButton] = []
+        explorer_layout.addWidget(self.result_recommendations)
+        layout.addWidget(self.recommendation_explorer)
         notice = QLabel(
             "Esta orientación no es un diagnóstico y no sustituye "
             "una consulta con un profesional de salud."
@@ -866,6 +878,29 @@ class MainWindow(QMainWindow):
         self._clear_recommendation_explorer()
 
         for index, item in enumerate(recommendations, start=1):
+            tab = QPushButton()
+            tab.setObjectName("recommendationTab")
+            tab.setText(f"{index:02d} · {item.focus}")
+            tab.setCheckable(True)
+            tab.setCursor(Qt.CursorShape.PointingHandCursor)
+            tab.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Fixed,
+            )
+            text_height = tab.fontMetrics().height()
+            tab.setMinimumHeight(max(48, text_height + 28))
+            tab.setAccessibleName(f"Sugerencia {index}: {item.focus}")
+            tab.setAccessibleDescription(
+                f"{item.title}. {item.action} {item.cadence}"
+            )
+            tab.clicked.connect(
+                lambda _checked=False, selected=index - 1: (
+                    self.result_recommendations.setCurrentIndex(selected)
+                )
+            )
+            self.recommendation_buttons.append(tab)
+            self.recommendation_tabs_layout.addWidget(tab)
+
             page = QWidget()
             page_layout = QVBoxLayout(page)
             page_layout.setContentsMargins(16, 16, 16, 16)
@@ -886,20 +921,27 @@ class MainWindow(QMainWindow):
             page_layout.addWidget(action)
             page_layout.addWidget(cadence)
             page_layout.addStretch()
-            self.result_recommendations.addItem(
-                page,
-                f"{index:02d} · {item.focus}",
-            )
+            self.result_recommendations.addWidget(page)
 
         self.result_recommendations.setCurrentIndex(0)
-        self._update_recommendation_progress(0)
 
     def _clear_recommendation_explorer(self) -> None:
         while self.result_recommendations.count():
             page = self.result_recommendations.widget(0)
-            self.result_recommendations.removeItem(0)
+            self.result_recommendations.removeWidget(page)
             if page is not None:
                 page.deleteLater()
+        while self.recommendation_tabs_layout.count():
+            item = self.recommendation_tabs_layout.takeAt(0)
+            tab = item.widget()
+            if tab is not None:
+                tab.deleteLater()
+        self.recommendation_buttons.clear()
+
+    def _on_recommendation_changed(self, index: int) -> None:
+        for button_index, button in enumerate(self.recommendation_buttons):
+            button.setChecked(button_index == index)
+        self._update_recommendation_progress(index)
 
     def _update_recommendation_progress(self, index: int) -> None:
         total = self.result_recommendations.count()
@@ -909,7 +951,7 @@ class MainWindow(QMainWindow):
             self.recommendation_progress.setValue(0)
             return
 
-        label = self.result_recommendations.itemText(index).split(" · ", 1)[-1]
+        label = self.recommendation_buttons[index].text().split(" · ", 1)[-1]
         self.recommendation_counter.setText(
             f"SUGERENCIA {index + 1:02d} DE {total:02d} · {label.upper()}"
         )
