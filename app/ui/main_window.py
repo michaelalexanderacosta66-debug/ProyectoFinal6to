@@ -7,14 +7,15 @@ from PySide6.QtGui import QResizeEvent
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QBoxLayout,
-    QCheckBox,
     QComboBox,
     QDateEdit,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QScrollArea,
@@ -26,8 +27,8 @@ from PySide6.QtWidgets import (
 from config.settings import Settings
 from core.evaluation import create_evaluation
 from core.health import validate_height, validate_weight
-from core.models import Measurements, Student
-from core.questionnaire import RiskAnswers
+from core.models import Evaluation, Measurements, Student
+from core.questionnaire import WELLNESS_QUESTIONS, WellnessAnswers
 from db.database import EvaluationDatabase
 from hardware.serial_sensors import (
     SerialHeightSensor,
@@ -39,7 +40,9 @@ from hardware.simulation import (
     SimulatedIdentifierReader,
     SimulatedWeightSensor,
 )
+from app.ui.fonts import register_ui_font
 from app.ui.measurement_task import MeasurementTask
+from app.ui.report_pdf import export_evaluation_pdf
 
 
 class MainWindow(QMainWindow):
@@ -49,6 +52,7 @@ class MainWindow(QMainWindow):
         database: EvaluationDatabase | None = None,
     ) -> None:
         super().__init__()
+        self.font_family = register_ui_font()
         self.settings = settings or Settings.load()
         self.project_root = Path(__file__).resolve().parents[2]
         self.database = database or EvaluationDatabase(
@@ -58,9 +62,11 @@ class MainWindow(QMainWindow):
         self.page_layouts: list[QVBoxLayout] = []
         self.page_headings: list[QLabel] = []
         self.page_scroll_areas: list[QScrollArea] = []
+        self.form_layouts: list[QFormLayout] = []
         self.measurements: Measurements | None = None
         self.student: Student | None = None
         self.measurement_task: MeasurementTask | None = None
+        self.current_evaluation: Evaluation | None = None
 
         if self.settings.mode == "hardware":
             controller = SerialSensor(
@@ -92,7 +98,10 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self) -> None:
         theme = Path(__file__).with_name("theme.qss")
-        self.setStyleSheet(theme.read_text(encoding="utf-8"))
+        stylesheet = theme.read_text(encoding="utf-8")
+        self.setStyleSheet(
+            stylesheet.replace('"Segoe UI"', f'"{self.font_family}"')
+        )
 
     def _build_pages(self) -> None:
         self.pages.addWidget(self._build_welcome_page())
@@ -155,6 +164,7 @@ class MainWindow(QMainWindow):
         form = QFormLayout()
         form.setSpacing(16)
         self.identification_form = form
+        self.form_layouts.append(form)
         self.identifier_input = QLineEdit()
         self.identifier_input.setPlaceholderText("Código o carnet")
         if self.identifier_reader is not None:
@@ -218,40 +228,29 @@ class MainWindow(QMainWindow):
 
     def _build_questionnaire_page(self) -> QWidget:
         page, layout = self._new_page("Hábitos")
-        self.question_boxes: list[QCheckBox] = []
+        self.answer_inputs: dict[str, QComboBox] = {}
+        self.questionnaire_form = QFormLayout()
+        self.questionnaire_form.setSpacing(12)
+        self.form_layouts.append(self.questionnaire_form)
 
-        self.family_history = QCheckBox(
-            "Tengo antecedentes familiares de diabetes"
-        )
-        self.physical_activity = QCheckBox(
-            "Realizo actividad física con regularidad"
-        )
-        self.physical_activity.setChecked(True)
-        self.balanced_diet = QCheckBox(
-            "Mi alimentación suele ser variada"
-        )
-        self.balanced_diet.setChecked(True)
-        self.sugary_drinks = QCheckBox(
-            "Consumo bebidas azucaradas con frecuencia"
-        )
-        self.adequate_sleep = QCheckBox(
-            "Duermo y descanso de forma adecuada"
-        )
-        self.adequate_sleep.setChecked(True)
-
-        for question in (
-            self.family_history,
-            self.physical_activity,
-            self.balanced_diet,
-            self.sugary_drinks,
-            self.adequate_sleep,
-        ):
-            self.question_boxes.append(question)
-            layout.addWidget(question)
+        for field_name, prompt, options in WELLNESS_QUESTIONS:
+            answer = QComboBox()
+            if field_name == "family_history":
+                answer.addItem("Prefiero no responder", "prefer_not_to_say")
+            else:
+                answer.addItem("Selecciona una respuesta…", None)
+            for value, label in options:
+                if field_name == "family_history" and value == "prefer_not_to_say":
+                    continue
+                answer.addItem(label, value)
+            self.answer_inputs[field_name] = answer
+            self.questionnaire_form.addRow(prompt, answer)
+        layout.addLayout(self.questionnaire_form)
 
         notice = QLabel(
-            "Cuestionario educativo y orientativo. No es un instrumento "
-            "clínicamente validado ni produce un diagnóstico."
+            "Tus respuestas solo ayudan a preparar sugerencias generales. "
+            "No se calcula una puntuación clínica ni un riesgo de enfermedad. "
+            "La pregunta sobre antecedentes familiares es opcional."
         )
         notice.setWordWrap(True)
         notice.setObjectName("muted")
@@ -285,6 +284,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(notice)
 
         layout.addStretch()
+        self.export_pdf_button = self._button(
+            "Descargar plan en PDF",
+            self._export_pdf,
+        )
+        self.export_pdf_button.setEnabled(False)
+        layout.addWidget(self.export_pdf_button)
         layout.addWidget(self._button("Hacer otra evaluación", self._reset_flow))
         return page
 
@@ -377,11 +382,13 @@ class MainWindow(QMainWindow):
         for logo in self.logo_widgets:
             logo.setFixedSize(logo_width, max(23, round(logo_width * 48 / 328)))
 
-        self.identification_form.setRowWrapPolicy(
+        row_policy = (
             QFormLayout.RowWrapPolicy.WrapAllRows
             if compact
             else QFormLayout.RowWrapPolicy.DontWrapRows
         )
+        for form in self.form_layouts:
+            form.setRowWrapPolicy(row_policy)
         self.metrics_layout.setDirection(
             QBoxLayout.Direction.TopToBottom
             if width < 560
@@ -397,9 +404,6 @@ class MainWindow(QMainWindow):
                 f"padding: {metric_padding}px; "
                 f"font-size: {metric_font_size}px;"
             )
-        question_font_size = 13 if width < 520 else 16
-        for question in self.question_boxes:
-            question.setStyleSheet(f"font-size: {question_font_size}px;")
 
     def _button(self, text: str, action, style: str = "pillLight") -> QPushButton:
         button = QPushButton(text)
@@ -490,12 +494,32 @@ class MainWindow(QMainWindow):
             )
             return
 
-        answers = RiskAnswers(
-            family_history=self.family_history.isChecked(),
-            physically_active=self.physical_activity.isChecked(),
-            balanced_diet=self.balanced_diet.isChecked(),
-            sugary_drinks_often=self.sugary_drinks.isChecked(),
-            adequate_sleep=self.adequate_sleep.isChecked(),
+        if any(
+            answer.currentData() is None
+            for field_name, answer in self.answer_inputs.items()
+            if field_name != "family_history"
+        ):
+            self.questionnaire_error.setText(
+                "Responde cada pregunta; los antecedentes familiares son opcionales."
+            )
+            return
+
+        answers = WellnessAnswers(
+            activity_frequency=self.answer_inputs[
+                "activity_frequency"
+            ].currentData(),
+            movement_preference=self.answer_inputs[
+                "movement_preference"
+            ].currentData(),
+            meal_rhythm=self.answer_inputs["meal_rhythm"].currentData(),
+            fruit_vegetable_frequency=self.answer_inputs[
+                "fruit_vegetable_frequency"
+            ].currentData(),
+            drink_habit=self.answer_inputs["drink_habit"].currentData(),
+            sleep_quality=self.answer_inputs["sleep_quality"].currentData(),
+            screen_breaks=self.answer_inputs["screen_breaks"].currentData(),
+            stress_support=self.answer_inputs["stress_support"].currentData(),
+            family_history=self.answer_inputs["family_history"].currentData(),
         )
         evaluation = create_evaluation(
             self.student,
@@ -516,29 +540,77 @@ class MainWindow(QMainWindow):
             f"Estatura: {evaluation.measurements.height_cm:.1f} cm\n"
             f"IMC: {evaluation.bmi:.1f}\n"
             f"{evaluation.bmi_interpretation}\n\n"
-            f"Cuestionario: {evaluation.questionnaire_score} puntos — "
-            f"{evaluation.questionnaire_level}\n"
             f"Evaluaciones anteriores: {previous_count}"
         )
         self.result_recommendations.setText(
-            "\n".join(f"•  {item}" for item in evaluation.recommendations)
+            "<ol>"
+            + "".join(
+                "<li>"
+                f"<b>{item.focus}: {item.title}</b><br>"
+                f"{item.action}<br>"
+                f"<span style='color:#555555'>{item.cadence}</span>"
+                "</li>"
+                for item in evaluation.wellness_plan
+            )
+            + "</ol>"
         )
+        self.result_recommendations.setTextFormat(Qt.TextFormat.RichText)
+        self.current_evaluation = evaluation
+        self.export_pdf_button.setEnabled(True)
         self.questionnaire_error.clear()
         self.pages.setCurrentIndex(4)
+
+    def _export_pdf(self) -> None:
+        if self.current_evaluation is None:
+            self.questionnaire_error.setText(
+                "Primero completa la evaluación para generar el plan."
+            )
+            return
+
+        file_name, _ = QFileDialog.getSaveFileName(
+            self,
+            "Guardar plan de bienestar",
+            "plan-de-bienestar.pdf",
+            "Documento PDF (*.pdf)",
+        )
+        if not file_name:
+            return
+
+        destination = Path(file_name)
+        if destination.suffix.lower() != ".pdf":
+            destination = destination.with_suffix(".pdf")
+        try:
+            export_evaluation_pdf(self.current_evaluation, destination)
+        except (OSError, RuntimeError) as error:
+            QMessageBox.critical(
+                self,
+                "No se pudo generar el PDF",
+                f"Revisa la ubicación y vuelve a intentarlo.\n\n{error}",
+            )
+            return
+        QMessageBox.information(
+            self,
+            "Plan guardado",
+            f"Se guardó el PDF en:\n{destination}",
+        )
 
     def _reset_flow(self) -> None:
         self.student = None
         self.measurements = None
+        self.current_evaluation = None
         self.identifier_input.clear()
         self.birth_date_input.setDate(QDate.currentDate())
         self.measure_continue.setEnabled(False)
+        self.export_pdf_button.setEnabled(False)
         self.measurement_status.clear()
         self.questionnaire_error.clear()
-        self.family_history.setChecked(False)
-        self.physical_activity.setChecked(True)
-        self.balanced_diet.setChecked(True)
-        self.sugary_drinks.setChecked(False)
-        self.adequate_sleep.setChecked(True)
+        for field_name, answer in self.answer_inputs.items():
+            if field_name == "family_history":
+                answer.setCurrentIndex(
+                    answer.findData("prefer_not_to_say")
+                )
+            else:
+                answer.setCurrentIndex(0)
         if self.identifier_reader is not None:
             self.identifier_input.setText(self.identifier_reader.read_identifier())
         self.result_summary.clear()

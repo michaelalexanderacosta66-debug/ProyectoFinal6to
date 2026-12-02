@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import json
 import sqlite3
 from pathlib import Path
 from typing import Iterator
@@ -23,24 +24,75 @@ class EvaluationDatabase:
 
     def _initialize(self) -> None:
         with self._connect() as connection:
+            table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'evaluations'"
+            ).fetchone()
+            if table is None:
+                self._create_table(connection)
+                return
+
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(evaluations)"
+                )
+            }
+            if "wellness_plan" in columns:
+                return
+
+            legacy_columns = {
+                "questionnaire_score",
+                "questionnaire_level",
+                "recommendations",
+            }
+            if not legacy_columns.issubset(columns):
+                raise sqlite3.DatabaseError(
+                    "La estructura de evaluaciones no es compatible."
+                )
+
+            connection.execute(
+                "ALTER TABLE evaluations RENAME TO evaluations_previous"
+            )
+            self._create_table(connection)
             connection.execute(
                 """
-                CREATE TABLE IF NOT EXISTS evaluations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    identifier TEXT NOT NULL,
-                    birth_date TEXT NOT NULL,
-                    sex TEXT NOT NULL,
-                    weight_kg REAL NOT NULL,
-                    height_cm REAL NOT NULL,
-                    bmi REAL NOT NULL,
-                    bmi_interpretation TEXT NOT NULL,
-                    questionnaire_score INTEGER NOT NULL,
-                    questionnaire_level TEXT NOT NULL,
-                    recommendations TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                INSERT INTO evaluations (
+                    id, identifier, birth_date, sex, weight_kg, height_cm,
+                    bmi, bmi_interpretation, wellness_plan, created_at,
+                    previous_questionnaire_score, previous_questionnaire_level,
+                    previous_recommendations
                 )
+                SELECT
+                    id, identifier, birth_date, sex, weight_kg, height_cm,
+                    bmi, bmi_interpretation, '[]', created_at,
+                    questionnaire_score, questionnaire_level, recommendations
+                FROM evaluations_previous
                 """
             )
+            connection.execute("DROP TABLE evaluations_previous")
+
+    @staticmethod
+    def _create_table(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                identifier TEXT NOT NULL,
+                birth_date TEXT NOT NULL,
+                sex TEXT NOT NULL,
+                weight_kg REAL NOT NULL,
+                height_cm REAL NOT NULL,
+                bmi REAL NOT NULL,
+                bmi_interpretation TEXT NOT NULL,
+                wellness_plan TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                previous_questionnaire_score INTEGER,
+                previous_questionnaire_level TEXT,
+                previous_recommendations TEXT
+            )
+            """
+        )
 
     def save(self, evaluation: Evaluation) -> int:
         with self._connect() as connection:
@@ -48,9 +100,8 @@ class EvaluationDatabase:
                 """
                 INSERT INTO evaluations (
                     identifier, birth_date, sex, weight_kg, height_cm, bmi,
-                    bmi_interpretation, questionnaire_score, questionnaire_level,
-                    recommendations, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    bmi_interpretation, wellness_plan, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     evaluation.student.identifier,
@@ -60,9 +111,18 @@ class EvaluationDatabase:
                     evaluation.measurements.height_cm,
                     evaluation.bmi,
                     evaluation.bmi_interpretation,
-                    evaluation.questionnaire_score,
-                    evaluation.questionnaire_level,
-                    "\n".join(evaluation.recommendations),
+                    json.dumps(
+                        [
+                            {
+                                "focus": item.focus,
+                                "title": item.title,
+                                "action": item.action,
+                                "cadence": item.cadence,
+                            }
+                            for item in evaluation.wellness_plan
+                        ],
+                        ensure_ascii=False,
+                    ),
                     evaluation.created_at.isoformat(),
                 ),
             )

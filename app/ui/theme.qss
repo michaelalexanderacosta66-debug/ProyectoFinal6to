@@ -42,11 +42,80 @@ QLabel#muted {
 
 QLineEdit, QDateEdit, QComboBox {
     background: #ffffff;
+    color: #000000;
     min-height: 58px;
     border: 1px solid #000000;
     border-radius: 0px;
     padding: 8px 14px;
     selection-background-color: #181818;
+    selection-color: #ffffff;
+}
+
+QComboBox::drop-down {
+    background: #ffffff;
+    border-left: 1px solid #000000;
+}
+
+QComboBox QAbstractItemView {
+    background: #ffffff;
+    color: #000000;
+    selection-background-color: #181818;
+    selection-color: #ffffff;
+    border: 1px solid #000000;
+    outline: 0;
+}
+
+QMenuBar,
+QMenu,
+QMessageBox {
+    background: #ffffff;
+    color: #000000;
+}
+
+QMenu::item {
+    background: transparent;
+    color: #000000;
+    padding: 7px 24px;
+}
+
+QMenu::item:selected,
+QMenu::item:checked {
+    background: #181818;
+    color: #ffffff;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #d5d5d5;
+    margin: 4px 8px;
+}
+
+QCalendarWidget QWidget {
+    background: #ffffff;
+    color: #000000;
+}
+
+QCalendarWidget QToolButton {
+    background: #ffffff;
+    color: #000000;
+    border: 0;
+    padding: 5px;
+}
+
+QCalendarWidget QToolButton:hover {
+    background: #f1f1f1;
+}
+
+QCalendarWidget QMenu {
+    background: #ffffff;
+    color: #000000;
+}
+
+QCalendarWidget QAbstractItemView {
+    background: #ffffff;
+    color: #000000;
+    selection-background-color: #181818;
+    selection-color: #ffffff;
 }
 
 QPushButton#pillDark {
@@ -84,10 +153,6 @@ QPushButton:disabled {
     color: #9a9a9a;
     border-color: #9a9a9a;
     background: transparent;
-}
-
-QCheckBox {
-    spacing: 12px;
 }
 
 QLabel#metric {

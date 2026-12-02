@@ -253,19 +253,34 @@ select {
   font-weight: 400;
 }
 
-.check-row {
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border-bottom: 1px solid #d5d5d5;
-  cursor: pointer;
+.plan-list {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
 }
 
-.check-row input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--color-obsidian);
+.plan-card {
+  padding: 18px;
+  border: 1px solid var(--color-obsidian);
+  background: #f7f7f7;
+  break-inside: avoid;
+}
+
+.plan-card h4 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.plan-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.plan-card .plan-cadence {
+  margin-top: 10px;
+  color: var(--color-felt-gray);
+  font-size: 13px;
 }
 
 .disclaimer,
@@ -282,16 +297,6 @@ select {
 .result-summary {
   white-space: pre-line;
   line-height: 1.7;
-}
-
-.recommendations {
-  max-width: 760px;
-  padding-left: 20px;
-  line-height: 1.65;
-}
-
-.recommendations li + li {
-  margin-top: 10px;
 }
 
 .privacy-note {
@@ -376,5 +381,42 @@ select {
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  .shell {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+  }
+
+  .preview-label,
+  .privacy-note,
+  .actions {
+    display: none !important;
+  }
+
+  .screen {
+    flex: none;
+    padding: 16px 0 !important;
+    animation: none;
+  }
+
+  .screen[hidden] {
+    display: none !important;
+  }
+
+  #resultados:not([hidden]) {
+    display: block !important;
+  }
+
+  .plan-card {
+    break-inside: avoid;
   }
 }

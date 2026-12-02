@@ -10,6 +10,7 @@ Prototipo local de escritorio para orientación preventiva de bienestar estudian
 
 La demo no guarda ni envía datos. Usa valores ficticios y sirve solo para presentar el recorrido; la versión del kiosco sigue siendo la aplicación Python/PySide6.
 El logo SVG provisional se comparte entre la aplicación de escritorio y la vista previa web.
+El cuestionario reúne nueve aspectos de hábitos y genera sugerencias adaptadas a las respuestas, sin calcular una puntuación clínica ni un riesgo de enfermedad. Desde el escritorio puedes guardar el plan en un PDF con formato; en la demo web puedes imprimirlo o elegir «Guardar como PDF» en el navegador.
 
 Para habilitar el enlace, configura una sola vez **Settings → Pages → Build and deployment → Source: GitHub Actions**. Después de subir los cambios a `main`, el workflow publica la demo automáticamente. Mientras tanto, puedes abrir `prototype/index.html` directamente en un navegador; no requiere servidor, Python ni dependencias.
 
@@ -21,8 +22,10 @@ La tipografía Roobert no se incluye en el repositorio; la aplicación de escrit
 - Funciona sin sensores: incluye simulación para probar el recorrido.
 - Calcula el IMC con validación de peso y estatura.
 - Para menores de 18 años, evita categorías adultas y advierte que hace falta una referencia de crecimiento apropiada.
-- Usa una escala educativa propia, no validada clínicamente, para organizar respuestas sobre hábitos.
-- Presenta recomendaciones generales y guarda evaluaciones localmente en SQLite.
+- Recoge hábitos de movimiento, alimentación, hidratación, descanso, pausas y apoyo; los antecedentes familiares son opcionales.
+- Prepara una guía flexible y personalizada; no prescribe dietas, tratamientos ni puntuaciones de riesgo.
+- Exporta un informe PDF local con resumen y tarjetas de sugerencias, sin incluir código de estudiante ni fecha de nacimiento.
+- Guarda evaluaciones localmente en SQLite y migra el historial anterior sin borrar sus datos.
 - Deja una capa serial preparada para futuras pruebas con un controlador físico.
 
 ## Instalación y ejecución
@@ -94,7 +97,7 @@ flowchart LR
 | ----------- | ----------------------------------------------------- |
 | `app/`      | Inicio y experiencia de escritorio                    |
 | `app/ui/`   | Pantallas, estilos y medición asíncrona               |
-| `core/`     | Modelos, cálculo de IMC, puntuación y recomendaciones |
+| `core/`     | Modelos, cálculo de IMC y plan de bienestar           |
 | `hardware/` | Interfaces, sensores simulados y protocolo serial     |
 | `config/`   | Parámetros de ejecución                               |
 | `db/`       | Persistencia local SQLite                             |
@@ -110,7 +113,7 @@ Con el entorno virtual activado:
 python -m pytest
 ```
 
-Las pruebas no necesitan sensores. Cubren cálculos, validaciones, menores, cuestionario, persistencia, configuración y protocolo.
+Las pruebas no necesitan sensores. Cubren cálculos, validaciones, menores, cuestionario, plan personalizado, exportación PDF, migración de SQLite, configuración y protocolo.
 
 ## Preparación de hardware
 
@@ -127,6 +130,6 @@ El protocolo de una línea JSON y el estado de cada componente están en [docs/H
 
 - No hay sensores físicos conectados ni precisión de hardware verificada.
 - La referencia de crecimiento de la OMS para menores todavía no está integrada.
-- El cuestionario y su puntuación son orientativos, no validados clínicamente.
+- El plan de hábitos es orientativo y no está validado clínicamente.
 - No se envían datos fuera del dispositivo.
 - Las recomendaciones son generales y no constituyen una dieta o tratamiento.

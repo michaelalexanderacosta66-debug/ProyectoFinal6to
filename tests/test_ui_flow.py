@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QBoxLayout, QFormLayout
 from config.settings import Settings
 from db.database import EvaluationDatabase
 from app.ui.main_window import MainWindow
+from app.ui.report_pdf import export_evaluation_pdf
 
 
 @pytest.fixture(scope="session")
@@ -42,10 +43,25 @@ def test_user_can_click_through_simulated_evaluation(qt_app, tmp_path):
     QTest.mouseClick(window.measure_continue, Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 3
     QTest.mouseClick(window.show_results_button, Qt.MouseButton.LeftButton)
+    assert window.pages.currentIndex() == 3
+    assert "Responde cada pregunta" in window.questionnaire_error.text()
+
+    for field_name, answer in window.answer_inputs.items():
+        if field_name != "family_history":
+            answer.setCurrentIndex(1)
+    QTest.mouseClick(window.show_results_button, Qt.MouseButton.LeftButton)
 
     assert window.pages.currentIndex() == 4
     assert "IMC:" in window.result_summary.text()
     assert database.count_for("DEMO-ESTUDIANTE-01") == 1
+    assert window.export_pdf_button.isEnabled()
+
+    pdf_path = tmp_path / "plan.pdf"
+    export_evaluation_pdf(window.current_evaluation, pdf_path)
+    pdf = pdf_path.read_bytes()
+    assert pdf.startswith(b"%PDF-")
+    assert len(pdf) > 1000
+    assert b"DEMO-ESTUDIANTE-01" not in pdf
 
     window.close()
 

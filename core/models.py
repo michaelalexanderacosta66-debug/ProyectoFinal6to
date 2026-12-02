@@ -20,12 +20,18 @@ class Measurements:
 
 
 @dataclass(frozen=True)
+class PlanItem:
+    focus: str
+    title: str
+    action: str
+    cadence: str
+
+
+@dataclass(frozen=True)
 class Evaluation:
     student: Student
     measurements: Measurements
     bmi: float
     bmi_interpretation: str
-    questionnaire_score: int
-    questionnaire_level: str
-    recommendations: tuple[str, ...]
+    wellness_plan: tuple[PlanItem, ...]
     created_at: date

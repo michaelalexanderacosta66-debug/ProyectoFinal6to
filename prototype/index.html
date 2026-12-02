@@ -119,30 +119,88 @@
       >
         <p class="eyebrow">PASO 03 · HÁBITOS</p>
         <h2 id="questionnaire-title">Unas preguntas</h2>
-        <p class="lede">Selecciona las opciones que reflejen tus hábitos.</p>
+        <p class="lede">
+          Cuéntanos qué se parece a tu rutina. No se calcula una puntuación clínica.
+        </p>
         <form id="questionnaire-form">
-          <label class="check-row">
-            <input id="family-history" type="checkbox">
-            <span>Tengo antecedentes familiares de diabetes</span>
-          </label>
-          <label class="check-row">
-            <input id="physical-activity" type="checkbox" checked>
-            <span>Realizo actividad física con regularidad</span>
-          </label>
-          <label class="check-row">
-            <input id="balanced-diet" type="checkbox" checked>
-            <span>Mi alimentación suele ser variada</span>
-          </label>
-          <label class="check-row">
-            <input id="sugary-drinks" type="checkbox">
-            <span>Consumo bebidas azucaradas con frecuencia</span>
-          </label>
-          <label class="check-row">
-            <input id="adequate-sleep" type="checkbox" checked>
-            <span>Duermo y descanso de forma adecuada</span>
-          </label>
+          <label for="activity-frequency">¿Cuántos días a la semana haces alguna actividad que disfrutas?</label>
+          <select id="activity-frequency" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="rarely">0–1 días</option>
+            <option value="some_days">2–3 días</option>
+            <option value="often">4 o más días</option>
+          </select>
+
+          <label for="movement-preference">¿Qué tipo de movimiento prefieres?</label>
+          <select id="movement-preference" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="walking">Caminar</option>
+            <option value="dancing">Bailar</option>
+            <option value="cycling">Andar en bicicleta</option>
+            <option value="sports">Practicar un deporte</option>
+            <option value="stretching">Estiramientos o movilidad suave</option>
+            <option value="other">Otra actividad</option>
+          </select>
+
+          <label for="meal-rhythm">¿Cómo suelen ser tus horarios de comida?</label>
+          <select id="meal-rhythm" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="regular">Bastante regulares</option>
+            <option value="sometimes_skip">A veces se me pasa una comida</option>
+            <option value="often_skip">A menudo no logro comer a mis horas</option>
+          </select>
+
+          <label for="fruit-vegetable-frequency">¿Con qué frecuencia incluyes frutas o verduras?</label>
+          <select id="fruit-vegetable-frequency" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="most_days">La mayoría de los días</option>
+            <option value="some_days">Algunos días</option>
+            <option value="rarely">Pocas veces</option>
+          </select>
+
+          <label for="drink-habit">¿Qué sueles beber durante el día?</label>
+          <select id="drink-habit" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="mostly_water">Principalmente agua</option>
+            <option value="mixed">Agua y otras bebidas</option>
+            <option value="often_sugary">Bebidas azucaradas con frecuencia</option>
+          </select>
+
+          <label for="sleep-quality">¿Cómo sientes tu descanso últimamente?</label>
+          <select id="sleep-quality" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="rested">Generalmente descanso bien</option>
+            <option value="variable">Varía según el día</option>
+            <option value="difficult">A menudo me cuesta descansar</option>
+          </select>
+
+          <label for="screen-breaks">¿Con qué frecuencia haces pausas al estudiar o usar pantallas?</label>
+          <select id="screen-breaks" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="often">Con frecuencia</option>
+            <option value="sometimes">A veces</option>
+            <option value="rarely">Casi nunca</option>
+          </select>
+
+          <label for="stress-support">¿Qué tan seguido encuentras un momento para relajarte o pedir apoyo?</label>
+          <select id="stress-support" required>
+            <option value="" selected disabled>Selecciona una respuesta</option>
+            <option value="often">A menudo</option>
+            <option value="sometimes">A veces</option>
+            <option value="rarely">Pocas veces</option>
+          </select>
+
+          <label for="family-history">Antecedentes familiares de diabetes (opcional)</label>
+          <select id="family-history">
+            <option value="prefer_not_to_say" selected>Prefiero no responder</option>
+            <option value="yes">Sí</option>
+            <option value="no">No</option>
+            <option value="unsure">No lo sé</option>
+          </select>
+
           <p class="disclaimer">
-            Escala educativa propia; no es una herramienta validada ni diagnóstica.
+            Tus respuestas solo ayudan a preparar sugerencias generales. No son un
+            diagnóstico ni determinan tu salud. La pregunta familiar es opcional.
           </p>
           <div class="actions">
             <button class="text-button" type="button" data-go="mediciones">Volver</button>
@@ -160,15 +218,18 @@
         <p class="eyebrow">PASO 04 · RESULTADOS</p>
         <h2 id="results-title">Tu orientación</h2>
         <p id="result-summary" class="result-summary"></p>
-        <h3>Sugerencias para tu día a día</h3>
-        <ul id="recommendations" class="recommendations"></ul>
+        <h3>Ideas para tu semana</h3>
+        <div id="wellness-plan" class="plan-list"></div>
         <p class="disclaimer">
-          Esta orientación no es un diagnóstico ni sustituye una consulta con
-          un profesional de salud. Para menores, no se muestran categorías de
-          IMC para adultos.
+          Este plan es educativo, opcional y no es una dieta, tratamiento,
+          puntuación clínica ni diagnóstico. Si tienes una inquietud de salud,
+          conversa con un profesional. Para menores, el IMC por sí solo no clasifica.
         </p>
         <div class="actions">
           <button class="text-button" type="button" data-go="cuestionario">Volver</button>
+          <button class="pill pill-light" id="print-plan" type="button">
+            Imprimir o guardar como PDF
+          </button>
           <button class="pill pill-light" id="restart-button" type="button">
             Reiniciar demostración
           </button>

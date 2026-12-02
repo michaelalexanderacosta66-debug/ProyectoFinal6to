@@ -37,22 +37,6 @@ function ageAt(birthDate, today = new Date()) {
   return age;
 }
 
-function riskScore() {
-  return (
-    (document.getElementById("family-history").checked ? 2 : 0) +
-    (document.getElementById("physical-activity").checked ? 0 : 2) +
-    (document.getElementById("balanced-diet").checked ? 0 : 1) +
-    (document.getElementById("sugary-drinks").checked ? 2 : 0) +
-    (document.getElementById("adequate-sleep").checked ? 0 : 1)
-  );
-}
-
-function riskLevel(score) {
-  if (score <= 2) return "Bajo dentro de esta escala orientativa";
-  if (score <= 5) return "Moderado dentro de esta escala orientativa";
-  return "Elevado dentro de esta escala orientativa";
-}
-
 function bmiInterpretation(bmi, age) {
   if (age < 18) {
     return (
@@ -66,32 +50,197 @@ function bmiInterpretation(bmi, age) {
   return "Obesidad";
 }
 
-function makeRecommendations(interpretation, level, age) {
-  const items = [
-    "Mantén una alimentación variada con verduras, frutas, proteínas y granos.",
-    "Consume agua con regularidad y limita bebidas azucaradas.",
-    "Realiza actividad física apropiada a tu edad de forma progresiva.",
-    "Mantén horarios regulares de sueño y descansos adecuados.",
+function makeWellnessPlan(answers, age) {
+  const movement = {
+    walking: "caminar",
+    dancing: "bailar",
+    cycling: "andar en bicicleta",
+    sports: "practicar el deporte que te guste",
+    stretching: "hacer estiramientos suaves",
+    other: "elegir otro movimiento que disfrutes",
+  }[answers.movementPreference];
+  const movementPlan = {
+    rarely: [
+      "Empieza con algo pequeño",
+      `Prueba ${movement} a un ritmo cómodo. Puedes parar o cambiar de actividad si no te sienta bien.`,
+      "Elige dos momentos flexibles esta semana.",
+    ],
+    some_days: [
+      "Conserva lo que ya te funciona",
+      `Mantén ${movement} u otra actividad que disfrutes y alterna con pausas.`,
+      "Aprovecha los días que ya tienes disponibles.",
+    ],
+    often: [
+      "Varía y deja espacio para descansar",
+      `Alterna ${movement} con otras actividades agradables; no hace falta aumentar la intensidad.`,
+      "Sigue un ritmo cómodo y reserva tiempo para descansar.",
+    ],
+  }[answers.activityFrequency];
+
+  const plans = [
+    {
+      focus: "Movimiento",
+      title: movementPlan[0],
+      action: movementPlan[1],
+      cadence: movementPlan[2],
+    },
+    {
+      focus: "Alimentación",
+      title: {
+        regular: "Mantén horarios que te resulten prácticos",
+        sometimes_skip: "Prepara una alternativa sencilla",
+        often_skip: "Busca apoyo para organizar tus comidas",
+      }[answers.mealRhythm],
+      action: {
+        regular:
+          "Continúa con una rutina flexible que encaje con tus clases y actividades.",
+        sometimes_skip:
+          "Si puedes, piensa en una opción fácil de llevar para los días con poco tiempo.",
+        often_skip:
+          "Si a menudo no logras comer a tus horas, conversa con una persona adulta de confianza para encontrar opciones que se ajusten a tu rutina.",
+      }[answers.mealRhythm],
+      cadence: {
+        regular: "A lo largo de la semana.",
+        sometimes_skip: "Tenla en cuenta para los días más ocupados.",
+        often_skip: "Empieza por identificar los días en que más lo necesitas.",
+      }[answers.mealRhythm],
+    },
+    {
+      focus: "Variedad",
+      title: {
+        most_days: "Sigue buscando variedad",
+        some_days: "Añade una opción que disfrutes",
+        rarely: "Prueba un cambio pequeño",
+      }[answers.fruitVegetableFrequency],
+      action: {
+        most_days:
+          "Mantén frutas y verduras que te gusten dentro de las comidas que ya haces.",
+        some_days:
+          "Cuando puedas, incluye una fruta o verdura en una comida habitual.",
+        rarely:
+          "Si tienes acceso, escoge una fruta o verdura sencilla que te guste; no necesitas cambiar toda tu alimentación.",
+      }[answers.fruitVegetableFrequency],
+      cadence: {
+        most_days: "Prueba opciones distintas cuando estén disponibles.",
+        some_days: "Elige una comida de esta semana para probarlo.",
+        rarely: "Empieza con una opción, según disponibilidad.",
+      }[answers.fruitVegetableFrequency],
+    },
+    {
+      focus: "Hidratación",
+      title: {
+        mostly_water: "Continúa con una hidratación flexible",
+        mixed: "Incluye agua entre tus opciones",
+        often_sugary: "Prueba una alternativa cuando te apetezca",
+      }[answers.drinkHabit],
+      action: {
+        mostly_water:
+          "Ten agua disponible y bebe según tu sed, actividad y clima; las necesidades varían.",
+        mixed:
+          "Puedes alternar agua con otras bebidas cuando te resulte cómodo.",
+        often_sugary:
+          "Si quieres, cambia alguna bebida azucarada por agua; no hace falta prohibirte alimentos o bebidas.",
+      }[answers.drinkHabit],
+      cadence: {
+        mostly_water: "A lo largo del día, sin una meta fija.",
+        mixed: "Prueba tener agua a mano en una actividad diaria.",
+        often_sugary: "Empieza con una ocasión que te resulte sencilla.",
+      }[answers.drinkHabit],
+    },
+    {
+      focus: "Descanso",
+      title: {
+        rested: "Cuida la rutina que ya te ayuda",
+        variable: "Busca una señal de cierre del día",
+        difficult: "Pide apoyo si el descanso sigue costando",
+      }[answers.sleepQuality],
+      action: {
+        rested:
+          "Mantén las actividades tranquilas que suelen ayudarte a descansar.",
+        variable:
+          "Prueba una actividad calmada y una hora de descanso parecida cuando tu rutina lo permita.",
+        difficult:
+          "Puedes probar una rutina tranquila antes de dormir. Si la dificultad persiste o afecta tu día, coméntalo con una persona de confianza o un profesional.",
+      }[answers.sleepQuality],
+      cadence: {
+        rested: "Repite lo que te funciona antes de dormir.",
+        variable: "Elige una rutina breve para los días de clase.",
+        difficult: "Prueba una rutina sencilla y observa cómo te sientes.",
+      }[answers.sleepQuality],
+    },
+    {
+      focus: "Pausas",
+      title: {
+        often: "Conserva tus pausas",
+        sometimes: "Asocia una pausa a un cambio de actividad",
+        rarely: "Agrega pausas pequeñas",
+      }[answers.screenBreaks],
+      action: {
+        often:
+          "Sigue alternando el tiempo de pantalla o estudio con momentos para moverte y mirar a lo lejos.",
+        sometimes:
+          "Al terminar una tarea, levántate un momento, estírate suavemente o descansa la vista.",
+        rarely:
+          "Pon un recordatorio amable para levantarte o descansar la vista entre tareas.",
+      }[answers.screenBreaks],
+      cadence: {
+        often: "Mantén las pausas que ya haces.",
+        sometimes: "Prueba hacerlo al cambiar de asignatura.",
+        rarely: "Empieza con una pausa en una sesión de estudio.",
+      }[answers.screenBreaks],
+    },
+    {
+      focus: "Bienestar emocional",
+      title: {
+        often: "Mantén tus espacios de apoyo",
+        sometimes: "Elige una pausa que te haga bien",
+        rarely: "No tienes que resolver todo a solas",
+      }[answers.stressSupport],
+      action: {
+        often:
+          "Continúa con las actividades o personas que te ayudan a sentirte acompañado.",
+        sometimes:
+          "Prueba una actividad tranquila, un pasatiempo o hablar con alguien de confianza.",
+        rarely:
+          "Si te sientes abrumado, identifica una persona de confianza con quien puedas conversar.",
+      }[answers.stressSupport],
+      cadence: {
+        often: "Reserva tiempo para algo que disfrutes.",
+        sometimes: "Busca un momento breve en un día ocupado.",
+        rarely: "Pedir apoyo es una opción cuando lo necesites.",
+      }[answers.stressSupport],
+    },
   ];
+
+  if (answers.familyHistory === "yes") {
+    plans.push({
+      focus: "Contexto familiar",
+      title: "Un antecedente no es un diagnóstico",
+      action:
+        "Si lo deseas, puedes comentar tus antecedentes familiares con un profesional durante un chequeo preventivo.",
+      cadence: "Solo si te resulta útil o tienes preguntas.",
+    });
+  } else if (answers.familyHistory === "unsure") {
+    plans.push({
+      focus: "Contexto familiar",
+      title: "No necesitas adivinar",
+      action:
+        "Si te interesa conocer tus antecedentes, puedes conversarlo con tu familia; no es necesario responder para recibir orientación.",
+      cadence: "Opcional.",
+    });
+  }
+
   if (age < 18) {
-    items.push(
-      "Si tienes inquietudes sobre crecimiento o alimentación, consulta con " +
-        "un profesional de salud que acompañe a menores.",
-    );
+    plans.push({
+      focus: "Orientación para menores",
+      title: "Consulta tus dudas con apoyo",
+      action:
+        "El IMC por sí solo no clasifica a menores. Si te preocupa tu crecimiento o alimentación, conversa con una persona adulta de confianza y un profesional de salud.",
+      cadence: "Cuando tengas una inquietud; no es una urgencia ni un diagnóstico.",
+    });
   }
-  if (level.startsWith("Elevado")) {
-    items.push(
-      "Considera conversar con un profesional de salud sobre tus factores de " +
-        "riesgo; este resultado no es un diagnóstico.",
-    );
-  }
-  if (interpretation === "Sobrepeso" || interpretation === "Obesidad") {
-    items.push(
-      "Evita dietas restrictivas por iniciativa propia y busca orientación " +
-        "profesional para hábitos sostenibles.",
-    );
-  }
-  return items;
+
+  return plans;
 }
 
 document.querySelectorAll("[data-go]").forEach((button) => {
@@ -132,8 +281,6 @@ document
   .getElementById("questionnaire-form")
   .addEventListener("submit", (event) => {
     event.preventDefault();
-    const score = riskScore();
-    const level = riskLevel(score);
     const age = ageAt(state.birthDate);
     const bmi = state.weightKg / (state.heightCm / 100) ** 2;
     const roundedBmi = Number(bmi.toFixed(1));
@@ -143,20 +290,44 @@ document
       `Estatura: ${state.heightCm.toFixed(1)} cm`,
       `IMC: ${roundedBmi.toFixed(1)}`,
       interpretation,
-      `Cuestionario: ${score} puntos — ${level}`,
     ];
     document.getElementById("result-summary").textContent =
       summary.join("\n");
-    const recommendations = document.getElementById("recommendations");
-    recommendations.replaceChildren(
-      ...makeRecommendations(interpretation, level, age).map((text) => {
-        const item = document.createElement("li");
-        item.textContent = text;
-        return item;
+    const answers = {
+      activityFrequency: document.getElementById("activity-frequency").value,
+      movementPreference: document.getElementById("movement-preference").value,
+      mealRhythm: document.getElementById("meal-rhythm").value,
+      fruitVegetableFrequency: document.getElementById(
+        "fruit-vegetable-frequency",
+      ).value,
+      drinkHabit: document.getElementById("drink-habit").value,
+      sleepQuality: document.getElementById("sleep-quality").value,
+      screenBreaks: document.getElementById("screen-breaks").value,
+      stressSupport: document.getElementById("stress-support").value,
+      familyHistory: document.getElementById("family-history").value,
+    };
+    const plan = document.getElementById("wellness-plan");
+    plan.replaceChildren(
+      ...makeWellnessPlan(answers, age).map((entry) => {
+        const card = document.createElement("article");
+        card.className = "plan-card";
+        const heading = document.createElement("h4");
+        heading.textContent = `${entry.focus} · ${entry.title}`;
+        const action = document.createElement("p");
+        action.textContent = entry.action;
+        const cadence = document.createElement("p");
+        cadence.className = "plan-cadence";
+        cadence.textContent = entry.cadence;
+        card.append(heading, action, cadence);
+        return card;
       }),
     );
     showScreen("resultados");
   });
+
+document.getElementById("print-plan").addEventListener("click", () => {
+  window.print();
+});
 
 document.getElementById("restart-button").addEventListener("click", () => {
   document.getElementById("identification-form").reset();
